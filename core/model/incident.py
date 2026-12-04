@@ -52,6 +52,9 @@ class EventType(str, Enum):
     RECOVERY_VERIFIED = "recovery_verified"
     INCIDENT_RESOLVED = "incident_resolved"
     INCIDENT_ESCALATED = "incident_escalated"
+    AI_ANALYZED = "ai_analyzed"  # model answer accepted by the guardrails
+    AI_REJECTED = "ai_rejected"  # model answer rejected, or the model unavailable: manual review
+    AI_CORRECTED = "ai_corrected"  # an operator corrected the model's suggestion
 
 
 class LadderLevel(IntEnum):

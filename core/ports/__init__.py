@@ -64,18 +64,14 @@ class Remediation(Protocol):
 
 
 class Reasoning(Protocol):
-    """The AI steps. Implementations: LLM, deterministic rules, and fault replay.
+    """The AI step. Implementations: LLM, deterministic rules, and fault replay.
 
-    Inputs are untrusted. Outputs are validated outside this port before use.
+    One call covers the four AI jobs (logs, change intent, trace owner, narrative). The input
+    packet is untrusted evidence; the answer is raw text, parsed at the boundary and checked by
+    core/safety/guardrails.py before use. Failures return status "unavailable", never raise.
     """
 
-    def classify_logs(self, lines: list[LogLine]) -> dict[str, Any]: ...
-
-    def judge_change_intent(self, revision: ConfigRevision) -> dict[str, Any]: ...
-
-    def correlate_trace(self, spans: list[TraceSpan], candidates: list[str]) -> dict[str, Any]: ...
-
-    def write_narrative(self, incident: Incident, attribution: Attribution) -> dict[str, Any]: ...
+    def analyze(self, packet: dict[str, Any], hints: dict[str, Any] | None = None) -> dict[str, Any]: ...
 
 
 class Notification(Protocol):
