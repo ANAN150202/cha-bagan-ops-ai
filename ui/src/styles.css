@@ -291,3 +291,16 @@ details table { margin-top: 6px; font-size: 13px; }
   background: var(--accent); color: #fff; font-weight: 800; flex: none; }
 .guide.done .guide-num { background: var(--ok); }
 .btn.next { background: var(--accent); color: #fff; box-shadow: 0 0 0 3px rgba(31, 111, 92, 0.25); }
+
+/* AI analysis card */
+.ai { border-left: 6px solid var(--line); }
+.ai.ok { border-left-color: var(--ok); }
+.ai.hold { border-left-color: var(--hold); }
+.ai.page { border-left-color: var(--page); }
+.ai-source { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 18px; }
+.ai-grid p { margin: 0; font-size: 14px; }
+.ai-disagree li { color: var(--hold); }
+.ai-input { margin: 10px 0; }
+.ai-input summary { cursor: pointer; font-weight: 600; }
+.ai-input pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px; font-size: 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; }

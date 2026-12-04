@@ -19,6 +19,7 @@ export const GLOSSARY = {
   idempotent: "Safe to repeat: doing it twice has the same effect as doing it once.",
   replay: "Sending the same request again. The tool recognises it and does not apply the fix a second time.",
   verify: "Re-check the user-visible error rate after the fix. Only a recovered rate allows closing.",
+  aihistory: "Every model answer, rejection and operator correction is saved in the audit log, so it survives a restart.",
   scope: "How far the problem reaches: one replica, one route, one service, or more.",
 };
 

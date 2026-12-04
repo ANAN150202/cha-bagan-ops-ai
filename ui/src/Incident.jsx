@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
+import Ai from "./Ai.jsx";
 import Impact from "./Impact.jsx";
 import Term from "./Term.jsx";
 
@@ -135,6 +136,8 @@ export default function Incident({ scenarioId, reading }) {
           </>
         )}
       </section>
+
+      <Ai scenarioId={scenarioId} reading={reading} onOpen={openRecord} />
 
       <section className="card">
         <h3>Recovery plan and safety checks</h3>

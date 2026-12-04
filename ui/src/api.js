@@ -28,4 +28,8 @@ export const api = {
   execute: (incidentId, actionId, body) => post(`/incidents/${incidentId}/actions/${actionId}/execute`, body),
   verify: (incidentId, actor) => post(`/incidents/${incidentId}/verification`, { actor }),
   close: (incidentId, actor, note) => post(`/incidents/${incidentId}/close`, { actor, note }),
+  ai: (id, reading, adapter, fault, refresh) =>
+    get(`/scenarios/${id}/ai`, { reading, adapter, fault, refresh: refresh ? "true" : undefined }),
+  aiCorrect: (id, reading, body) => post(`/scenarios/${id}/ai/corrections`, body, { reading }),
+  aiFaults: () => get("/ai/faults"),
 };
