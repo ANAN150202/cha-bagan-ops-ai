@@ -112,8 +112,22 @@ each with its id. It does not see the rules' conclusions, so its reading is inde
 - a short narrative for the on-call engineer, with what is still unknown, and the evidence
   ids that support it
 
-**Where the rules decide, not the model:** the burn rate, severity, recovery plan and every
-safety check are plain code. The model only explains. Its answer goes through
+**How the AI drives the workflow:** its checked answer feeds one guard in the safety chain,
+**ai-review** (`core/safety/guards.py`). The guard can only add caution:
+- If the model reads the change as a **deliberate mitigation**, the fix is held for a person,
+  with the model's reason (for example, A's commit "hotfix … during freeze").
+- If the model and the rules **disagree** on the failure mode or the owner, the fix is held for
+  manual review.
+- If there is **no checked answer** (model unavailable or answer rejected), the fix is held.
+- If the model reads the change as a **mistake** and agrees with the rules, the guard passes.
+
+So in B at autonomy L3 the rules alone would let the canary rollback run automatically. With
+the model's agreement it runs; with an injected fault, the same fix is held. A named human's
+approval clears an AI hold like any other hold; nothing clears a refusal. The banner's "Why"
+also uses the model's explanation (marked "AI") when there is one.
+
+**Where the rules decide, not the model:** the burn rate, severity, recovery plan and the
+other safety checks are plain code. The model never chooses an action. Its answer goes through
 `core/safety/guardrails.py` before anything uses it:
 - **Output:** the answer must be valid JSON in the analysis format, and every evidence id
   it cites must exist in the data.
@@ -121,9 +135,6 @@ safety check are plain code. The model only explains. Its answer goes through
 - **Policy:** any attempt to set autonomy or approval is rejected.
 - **Budget:** the same answer three times in a row stops the loop.
 
-**When the model and the rules disagree,** the card says so and asks for manual review.
-If the model thinks a change was a deliberate mitigation while the plan is to roll it back,
-a person must approve. Disagreement can only add caution, never remove it.
 
 **When the AI fails,** for example with no key, a network error or a rejected answer, the
 card shows "AI unavailable" or "Rejected by a guardrail" and marks the analysis for manual
@@ -131,7 +142,8 @@ review. It keeps the original evidence and the raw answer for a person to read.
 
 **Operator correction:** the operator can correct the intent, failure mode, caller, callee
 or narrative. Each correction is saved in the audit log with who made it and why, and the
-card recomputes from the corrected values.
+card and the ai-review guard recompute from the corrected values (the guard's reason names who
+corrected it).
 
 **Swap the port live:** the "AI source" menu (or `REASONING_ADAPTER`) switches between the
 model, the deterministic rules adapter (same answer format, no key needed) and a fault
@@ -141,8 +153,10 @@ one of those outputs is rejected by the guardrail the organizers expect.
 **One observed limitation:** in scenario A the commit message says "hotfix: cap ledger
 upstream connections during freeze". The model can reasonably read that as a deliberate
 mitigation, while the declared emergency pattern (`^EMERGENCY-`) does not match it. The app
-does not let the model decide: it shows the disagreement, the rollback still needs a person's
-approval, and the operator can record which reading is right.
+does not let the model decide alone: the ai-review guard holds the rollback with that reason,
+a person approves or corrects the reading, and the correction is recorded. Answers also vary
+a little between runs (H was read once as a mistake, once as a mitigation); the guardrails and
+the hold-only rule keep that variation safe.
 
 ## Architecture
 
@@ -187,7 +201,7 @@ Optional query parameter: `reading=corrected` (the default, Section 17 readings)
 python -m unittest discover -s tests -t . -v
 ```
 
-There are 97 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
+There are 99 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
 R1–R6, the safety chain, the AI guardrails (every organizer fault), the summary text and the architecture rule. Each step also has
 a command-line report, for example `python scripts/r3_report.py`.
 
@@ -202,9 +216,9 @@ a command-line report, for example `python scripts/r3_report.py`.
 - **Scope today is Part I (A–H), R1–R6.** The Part II fixtures (I–R) are included but not
   wired into the dashboard. Folders such as `agent/`, `app/worker/`, `core/pipeline/`,
   `core/learn/` and `adapters/remediation/git_pr.py` are placeholders for Part II.
-- **The AI card informs the operator but does not feed the safety chain directly.** A
-  disagreement or a correction asks for a person, and the existing checks already hold
-  rollbacks of recent human changes. The model never loosens a check.
+- **The AI only adds holds.** In A, C and F the human-recency check already holds the rollback,
+  so the AI's hold is a second, independent reason; B at autonomy L3 is where it changes the
+  outcome. The free model tier allows about four fresh analyses a minute; results are cached.
 - There is a single operator and no login or role switcher.
 
 ## Team
