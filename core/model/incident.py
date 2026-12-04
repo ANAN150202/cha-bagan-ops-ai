@@ -90,6 +90,7 @@ class FailureMode(str, Enum):
     RETRY_LIMIT = "retry_limit"  # URX
     RATE_LIMITED = "rate_limited"  # RL, 429
     UPSTREAM_ERROR = "upstream_error"  # genuine application 5xx
+    POD_CRASH = "pod_crash"  # UC from one replica in CrashLoopBackOff; the service is not the cause
     UNKNOWN = "unknown"
 
 
