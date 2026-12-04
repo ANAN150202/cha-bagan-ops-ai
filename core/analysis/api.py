@@ -17,7 +17,10 @@ from core.model.incident import (
 from core.model.records import ConfigRevision, LogLine, MetricSample, RequestObservation, TraceSpan
 
 from core.analysis import attribution as _attribution
+from core.analysis import blast as _blast
 from core.analysis import burn as _burn
+from core.analysis import classify as _classify
+from core.analysis import severity as _severity
 from core.analysis import sli as _sli
 
 
@@ -51,14 +54,20 @@ def rank_candidates(series: list[MetricSample], logs: list[LogLine], spans: list
 
 
 def blast_radius(requests: list[RequestObservation], series: list[MetricSample],
-                 config: PlatformConfig) -> BlastRadius:
-    """R3: affected services and routes, internal vs user-visible error rate, retry amplification."""
-    raise NotImplementedError
+                 logs: list[LogLine], spans: list[TraceSpan], context: dict, window: Window,
+                 config: PlatformConfig, reading: str = "corrected") -> BlastRadius:
+    """R3: affected services and routes, internal vs user-visible error rate, retry amplification.
+
+    `context` holds the scenario facts: edge_path (the dependency graph), pods, services.
+    """
+    sli = _sli.compute_sli(requests, config.edge_service, window, config)
+    cls = _classify.classify(series, logs, spans, reading)
+    return _blast.measure(requests, series, sli, cls, context, config, reading)
 
 
 def severity(burn: BurnResult, radius: BlastRadius, attribution: Attribution) -> tuple[Severity, str]:
     """R3: severity from measured impact and burn rate, with the reason."""
-    raise NotImplementedError
+    return _severity.assess(burn, radius, attribution)
 
 
 def verify(before: SliResult, after: SliResult, attribution: Attribution,

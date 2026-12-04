@@ -184,6 +184,15 @@ class Attribution:
 # ---------- Decide (R3, R4) ----------
 
 @dataclass(frozen=True)
+class RouteImpact:
+    route: str
+    requests: int  # user-visible requests on this route, after the exclusions
+    errors: int
+    error_rate: float
+    raw_errors: int  # every failed row on this route, before the exclusions
+
+
+@dataclass(frozen=True)
 class BlastRadius:
     services: list[str]
     routes: list[str]
@@ -192,6 +201,18 @@ class BlastRadius:
     internal_error_rate: float
     retry_amplification: float | None
     counters: dict[str, float] = dc_field(default_factory=dict)
+    scope: str = "service"  # replica, route, service, multi-service or platform
+    subset: str | None = None  # e.g. "canary" when the failures stay inside one subset
+    pod: str | None = None  # the one replica, when the failures stay inside it
+    roles: dict[str, str] = dc_field(default_factory=dict)  # why each service is in the set
+    not_affected: list[str] = dc_field(default_factory=list)  # services left out, with the reason
+    route_impact: list[RouteImpact] = dc_field(default_factory=list)
+    user_visible_errors: int = 0
+    internal_basis: str = ""  # how the internal rate was measured, in words
+    load_amplification: float | None = None  # attempts sent / requests received
+    budget_charged_rate: float = 0.0  # the rate charged to the error budget: always the user-visible one
+    counter_refs: list[str] = dc_field(default_factory=list)  # metric ids the counters came from
+    notes: list[str] = dc_field(default_factory=list)
 
 
 @dataclass(frozen=True)
