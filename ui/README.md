@@ -20,18 +20,15 @@ Dashboard:
 
 Then open http://localhost:5173.
 
-## What it shows so far (R1)
+## What it shows
 
-- Scenario list A-H with PAGE / OK and the user-visible error rate
-- Verdict: page or not, and which tiers fire
-- Raw vs user-visible error rate, burn rate, error budget used
-- Each exclusion: how many requests it removed, the error rate without it, and why
-- The four-tier burn ladder with long and short windows
-- Cross-check between request rows and metric counters
-- Objective and fixture-reading switches (recompute from the same data)
+- Sidebar: practice emergencies A-H, each with a one-line hint, PAGE / OK and the user-visible error rate
+- Banner: what is happening, why, what we recommend, and what to do next
+- Tab 1 (R1): raw vs user-visible error rate, burn rate, error budget used, each exclusion and why, the four-tier burn ladder, the row/counter cross-check
+- Tab 2 (R2-R4): blast radius and severity, the attributed change with evidence, the recovery ladder with every safety check's verdict and reason
+- Tab 3 (R5-R6): guided Execute, Verify, Close; approval for held actions; replay of a repeated request; the audit history
+- Tooltips on technical terms; objective and fixture-reading switches (recompute from the same data)
 
-## Still to build
+## Not built yet
 
-Incident detail (attribution with evidence links, blast radius, ladder plan with safety
-reasons, approve/edit/reject, correct the attribution, history), autonomy level and kill
-switch, role switcher.
+Autonomy level and kill switch, role switcher, correcting an attribution from the page.
