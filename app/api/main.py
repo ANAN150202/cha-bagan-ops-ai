@@ -250,6 +250,7 @@ def record(scenario_id: str, record_id: str, reading: Reading = ReadingParam) ->
 
 
 # R5 + R6 routes (imported last: they reuse the caches above)
-from app.api import incidents  # noqa: E402
+from app.api import incidents, summary  # noqa: E402
 
 app.include_router(incidents.router)
+app.include_router(summary.router)
