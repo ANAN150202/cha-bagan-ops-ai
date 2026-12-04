@@ -1,3 +1,4 @@
 # Python dependencies, pinned to exact versions (Section 14D).
-# The code so far uses only the standard library. Add each package with its
-# exact version when it is first used (e.g. the API framework and server).
+# The core uses only the standard library; these are for the API.
+fastapi==0.165.1
+uvicorn==0.55.0
