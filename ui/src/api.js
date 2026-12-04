@@ -23,6 +23,7 @@ export const api = {
   incident: (id, reading, autonomy, approvedBy) =>
     get(`/scenarios/${id}/incident`, { reading, autonomy, approved_by: approvedBy }),
   record: (id, recordId, reading) => get(`/scenarios/${id}/records/${recordId}`, { reading }),
+  summary: (id, reading) => get(`/scenarios/${id}/summary`, { reading }),
   run: (id, reading, fresh) => post(`/scenarios/${id}/runs`, {}, { reading, new: fresh ? "true" : undefined }),
   execute: (incidentId, actionId, body) => post(`/incidents/${incidentId}/actions/${actionId}/execute`, body),
   verify: (incidentId, actor) => post(`/incidents/${incidentId}/verification`, { actor }),

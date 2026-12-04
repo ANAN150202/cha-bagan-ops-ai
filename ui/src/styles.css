@@ -258,3 +258,16 @@ details table { margin-top: 6px; font-size: 13px; }
 .history td { vertical-align: top; padding: 6px 8px; font-size: 13px; }
 .history pre { font-size: 11px; background: var(--bg); padding: 8px; border-radius: 6px; overflow-x: auto; }
 .tabs { flex-wrap: wrap; }
+
+/* Plain-language summary banner */
+.summary { border-left: 6px solid var(--hold); }
+.summary.page { border-left-color: var(--page); }
+.summary.ok { border-left-color: var(--ok); }
+.summary-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.summary-happening { flex: 1; min-width: 260px; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.summary-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; margin-top: 14px; }
+.summary-grid p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; }
+.summary-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.summary-todo { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.summary-todo .btn { margin-top: 10px; }
+@media (max-width: 900px) { .summary-grid { grid-template-columns: 1fr; } }

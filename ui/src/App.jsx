@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import Incident from "./Incident.jsx";
 import Run from "./Run.jsx";
+import Summary from "./Summary.jsx";
 
 const OBJECTIVES = [
   { value: "", label: "From config (99.9%)" },
@@ -96,6 +97,7 @@ export default function App() {
               {error.detail && <p>{error.detail}</p>}
             </div>
           )}
+          <Summary scenarioId={selected} reading={reading} view={view} onGo={setView} />
           <div className="tabs">
             <button className={view === "indicator" ? "on" : ""} onClick={() => setView("indicator")}>
               1 · Is it burning? <span className="muted">(R1)</span>
