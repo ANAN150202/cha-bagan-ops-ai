@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import Incident from "./Incident.jsx";
+import Run from "./Run.jsx";
 
 const OBJECTIVES = [
   { value: "", label: "From config (99.9%)" },
@@ -102,9 +103,13 @@ export default function App() {
             <button className={view === "incident" ? "on" : ""} onClick={() => setView("incident")}>
               2 · How bad, what broke, is it safe to fix? <span className="muted">(R2, R3, R4)</span>
             </button>
+            <button className={view === "run" ? "on" : ""} onClick={() => setView("run")}>
+              3 · Fix it and prove it <span className="muted">(R5, R6)</span>
+            </button>
           </div>
           {view === "indicator" && data && <Indicator data={data} loading={loading} />}
           {view === "incident" && <Incident scenarioId={selected} reading={reading} />}
+          {view === "run" && <Run scenarioId={selected} reading={reading} />}
         </main>
       </div>
     </div>
