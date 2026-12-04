@@ -1,0 +1,3 @@
+# Python dependencies, pinned to exact versions (Section 14D).
+# The code so far uses only the standard library. Add each package with its
+# exact version when it is first used (e.g. the API framework and server).

@@ -1,4 +1,4 @@
-"""Module C entry points. Other modules call only these functions."""
+"""Analysis entry points (owners listed in __init__.py). Other modules call only these functions."""
 
 from __future__ import annotations
 

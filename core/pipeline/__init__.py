@@ -1,5 +1,5 @@
-"""Module B: the stage chain (Observe, Attribute, Decide, Remediate, Verify).
+"""The stage chain. Each stage takes typed input, returns typed output, and may end the
+chain with a recorded reason. Calls core.analysis and core.safety; never calls the UI.
 
-Each stage takes typed input, returns typed output, and may end the chain with a
-recorded reason. It calls core.analysis, core.safety and the agent; it never calls the UI.
+Owner: Adil.
 """

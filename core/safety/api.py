@@ -1,4 +1,4 @@
-"""Module D entry points for planning and the safety chain."""
+"""Safety entry points for planning and the safety chain. Owner: Shihab."""
 
 from __future__ import annotations
 

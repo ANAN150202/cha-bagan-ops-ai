@@ -1,4 +1,5 @@
-"""Module C: Observe and Attribute logic (R1, R2, R3, R12). Pure functions only.
+"""Observe and Attribute logic (R1, R2, R3, R6). Pure functions only.
 
-Planned files: exclusions.py, slo.py, classify.py, attribution.py, blast.py, verify.py
+Owners: Arafat (exclusions, sli, burn, attribution, identity), Shihab (classify, blast,
+severity), Jamil (verify). Other modules call only the functions in api.py.
 """

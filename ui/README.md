@@ -1,4 +1,4 @@
-# ui (Module A)
+# ui (Owner: Jamil)
 
 Operator interface. To be scaffolded with Vite + React when coding starts.
 
