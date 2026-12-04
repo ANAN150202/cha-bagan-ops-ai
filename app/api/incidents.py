@@ -75,7 +75,8 @@ def _build(reading: Reading, scenario_id: str) -> Case:
     cluster = SimulatedCluster(live, broken, heal, 1 - sli.sli, residual)
 
     def safety(approved_by, extra):
-        ctx = safety_context(s, rev, CONFIG, None, approved_by)
+        from app.api.ai import review
+        ctx = safety_context(s, rev, CONFIG, None, approved_by, review(reading, scenario_id))
         return replace(ctx, prior_attempts=tuple(ctx.prior_attempts) + tuple(extra))
 
     attempt = s.context.get("remediation_attempt")

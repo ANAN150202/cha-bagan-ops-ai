@@ -206,7 +206,9 @@ def _impact(reading: Reading, scenario_id: str):
 def incident(scenario_id: str, reading: Reading = ReadingParam,
              autonomy: int | None = Query(None, ge=0, le=3, description="Autonomy level L0-L3"),
              approved_by: str | None = Query(None, min_length=1, max_length=64,
-                                             description="Named human approving every proposed action")) -> dict:
+                                             description="Named human approving every proposed action"),
+             ai_adapter: Literal["llm", "rules", "fault"] | None = Query(None, description="AI source override"),
+             ai_fault: str | None = Query(None, max_length=16, description="Fault id for the fault adapter")) -> dict:
     """R2 + R3 + R4: the attributed cause with its evidence, the blast radius and severity, the
     recovery plan, and the safety-chain verdict for each action. Approval here is a what-if: it is
     not stored yet."""
@@ -216,7 +218,9 @@ def incident(scenario_id: str, reading: Reading = ReadingParam,
     rev = revision_for(s, cause)
     radius, level, reason = _impact(reading, scenario_id)
     plan = plan_ladder(f"INC-{s.id}", cause, radius, CONFIG)
-    ctx = safety_context(s, rev, CONFIG, autonomy, approved_by)
+    from app.api.ai import review
+    ai_review = review(reading, scenario_id, ai_adapter, ai_fault)
+    ctx = safety_context(s, rev, CONFIG, autonomy, approved_by, ai_review)
     actions = []
     for action in plan.actions:
         verdict = safety_chain(action, ctx, CONFIG)
@@ -234,6 +238,7 @@ def incident(scenario_id: str, reading: Reading = ReadingParam,
         "change": _jsonable(rev) if rev else None,
         "other_candidates": len(ranked) - 1,
         "plan": {"id": plan.id, "considered": plan.considered, "actions": actions},
+        "ai_review": {k: ai_review.get(k) for k in ("status", "source", "model", "intent", "corrected_by")},
     }
 
 

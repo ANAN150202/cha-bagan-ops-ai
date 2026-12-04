@@ -7,7 +7,9 @@ GET  /ai/faults                      the organizers' bad model outputs the fault
 
 Which adapter runs comes from REASONING_ADAPTER in .env (llm, rules or fault); the query
 parameter "adapter" overrides it so the port can be swapped live during the demo.
-The model only explains. The ladder and the safety chain still decide what may run.
+The model does not choose actions. Its checked answer feeds one guard in the safety chain
+(ai-review), which can only add caution: it holds a change the model reads as a deliberate
+mitigation, or when the model and the rules disagree, or when there is no checked answer.
 
 Owner: Adil.
 """
@@ -187,6 +189,8 @@ def _view(result: dict, reading: str, scenario_id: str) -> dict:
 def ai_analysis(scenario_id: str, reading: Reading = Query("corrected"), adapter: Adapter | None = Query(None),
                 fault: str | None = Query(None, max_length=16), refresh: bool = Query(False)) -> dict:
     name = adapter or _env("REASONING_ADAPTER") or "llm"
+    if name == "fault" and not fault:
+        fault = "LLM-F1"
     key = (reading, scenario_id, name, fault if name == "fault" else None)
     with _LOCK:
         cached = None if refresh else _CACHE.get(key)
@@ -195,6 +199,23 @@ def ai_analysis(scenario_id: str, reading: Reading = Query("corrected"), adapter
         with _LOCK:
             _CACHE[key] = cached
     return {"scenario": scenario_id, "reading": reading, "adapter": name, **_view(cached, reading, scenario_id)}
+
+
+def review(reading: str, scenario_id: str, adapter: str | None = None, fault: str | None = None) -> dict:
+    """The AI review the safety chain's ai-review guard reads: the checked answer (with the
+    operator's corrections applied), or why there is none. Reuses the cached analysis."""
+    try:
+        v = ai_analysis(scenario_id, reading, adapter, fault, False)
+    except DomainError:
+        raise
+    except Exception as e:  # the safety chain must still run if the AI step breaks
+        return {"status": "unavailable", "source": adapter or "llm", "problems": [f"AI step failed: {e}"]}
+    eff = v["effective"] or {}
+    corrected = [c for c in v["corrections"] if c["data"]["field"] == "intent"]
+    return {"status": v["status"], "source": v["source"], "model": v["model"], "guardrail": v["guardrail"],
+            "problems": v["problems"], "intent": eff.get("intent"), "intent_reason": eff.get("intent_reason", ""),
+            "narrative": eff.get("narrative"), "disagreements": v["disagreements"],
+            "corrected_by": corrected[-1]["actor"] if corrected else None}
 
 
 class Correction(BaseModel):

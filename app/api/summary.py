@@ -84,6 +84,7 @@ def _plain_guard(guard: str, rev, now) -> str:
         "autonomy-level": "the platform is set to suggest only, so a person must approve",
         "idempotency": "the action is not safe to repeat",
         "blast-radius": "the change would reach too far to run automatically",
+        "ai-review": "the AI reads it as a deliberate mitigation or disagrees with the rules, so a person decides",
     }.get(guard, guard)
 
 
@@ -100,7 +101,9 @@ def summary(scenario_id: str, reading: Reading = Query("corrected")) -> dict:
     now = decision_time(s)
     cls = classify(s.metrics, s.logs, s.spans, reading)
     plan = plan_ladder(f"INC-{s.id}", cause, radius, CONFIG)
-    ctx = safety_context(s, rev, CONFIG)
+    from app.api.ai import review
+    ai_review = review(reading, scenario_id)
+    ctx = safety_context(s, rev, CONFIG, ai_review=ai_review)
 
     first = plan.actions[0]
     verdict = safety_chain(first, ctx, CONFIG)
@@ -147,7 +150,10 @@ def summary(scenario_id: str, reading: Reading = Query("corrected")) -> dict:
         "page": ind["page"],
         "happening": _happening(level.value, radius, ind, sum(1 for q in s.requests if q.mesh_rejected),
                                 len(s.requests)),
-        "why": _why(cause, rev, now, cls.reporter, cls.upstream),
+        "why": (ai_review["narrative"] if ai_review["status"] == "ok" and ai_review.get("narrative")
+                else _why(cause, rev, now, cls.reporter, cls.upstream)),
+        "why_source": "ai" if ai_review["status"] == "ok" and ai_review.get("narrative") else "rules",
+        "ai": {"status": ai_review["status"], "model": ai_review.get("model"), "intent": ai_review.get("intent")},
         "recommend": recommend,
         "todo": todo,
         "step": step,

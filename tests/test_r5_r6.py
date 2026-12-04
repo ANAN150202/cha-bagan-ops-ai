@@ -4,6 +4,8 @@ import os
 import unittest
 
 os.environ["OPS_DB"] = ":memory:"
+os.environ["REASONING_ADAPTER"] = "rules"  # deterministic AI step, no network in tests
+os.environ["LLM_API_KEY"] = ""
 
 from app.api import incidents as I  # noqa: E402
 from app.api import main  # noqa: E402,F401
