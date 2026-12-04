@@ -37,7 +37,9 @@ Open http://localhost:5173.
 In Windows PowerShell, if `npm` is blocked by the script policy, use `npm.cmd install`
 and `npm.cmd run dev`.
 
-No API key is needed. The audit history is saved in `data/ops.sqlite3`, which is created
+**AI key (optional but recommended):** copy `.env.example` to `.env` and put a free Groq
+key in `LLM_API_KEY`. Without it everything still runs; the AI card shows "AI unavailable"
+and the rules take over. The audit history is saved in `data/ops.sqlite3`, which is created
 on first run and is gitignored. Set `OPS_DB` to use a different file.
 
 ## Using the dashboard
@@ -49,8 +51,10 @@ on first run and is gitignored. Set `OPS_DB` to use a different file.
 3. **Tab 1, "Is it burning?"** This tab shows the error rate users actually saw, the burn
    rate, the four-tier alarm ladder, and what was excluded from the count and why.
 4. **Tab 2, "How bad, what broke, is it safe to fix?"** This tab shows the blast radius
-   and severity, and the change that caused the problem, with its evidence. It also shows
-   the recovery ladder, with the verdict and reason from every safety check.
+   and severity, and the change that caused the problem, with its evidence. The AI card
+   shows the model's reading of the same evidence, where it disagrees with the rules, and
+   a form to correct it. Then come the recovery ladder and the verdict and reason from
+   every safety check.
 5. **Tab 3, "Fix it and prove it."** The guide strip walks you through ① Execute, ② Verify and
    ③ Close. The tool refuses to close the incident until verification shows the error
    rate recovered. "Send again" shows that a repeated request does not apply the fix
@@ -94,19 +98,51 @@ for the objective and the fixture reading do the same live.
 
 ## Our AI approach
 
-- **Decisions come from explainable evidence rules, not from a language model.** Every
-  verdict on the page (page or not, the cause, the severity, the safety outcome) traces
-  back to numbers and records in the fixtures, and the reason is shown next to it. When
-  the evidence does not support a single cause, the tool says so instead of inventing one.
-- **Guardrails sit outside any model.** The safety chain is plain code that runs before
-  every action, so no generated text can talk the system into an unsafe change. Text from
-  logs and commit messages is treated as data and never as an instruction.
-- **Humans stay in the loop.** Risky actions wait for approval. Refusals cannot be
-  overridden from the page, only escalated with the evidence.
-- **Room for a model:** the reasoning adapter is a port (`adapters/reasoning/`,
-  `REASONING_ADAPTER` in `.env.example`). Only the rules adapter is used today; the model
-  adapter is a placeholder. A model would add explanations only. The rules and the
-  safety chain would still decide.
+**Model:** `openai/gpt-oss-120b` on Groq (OpenAI-compatible chat API), set in `.env`.
+The adapter is `adapters/reasoning/llm.py`.
+
+**What it reads:** the raw evidence for one incident: config revisions (diff, author,
+commit message, minutes before the decision), log lines, trace spans and metric series,
+each with its id. It does not see the rules' conclusions, so its reading is independent.
+
+**What it produces:** one JSON answer covering the four jobs Section 7 calls load-bearing:
+- what the log lines mean and which failure mode they point to
+- whether the change looks like a mistake or a deliberate mitigation, and why
+- which service is the caller and which is the callee
+- a short narrative for the on-call engineer, with what is still unknown, and the evidence
+  ids that support it
+
+**Where the rules decide, not the model:** the burn rate, severity, recovery plan and every
+safety check are plain code. The model only explains. Its answer goes through
+`core/safety/guardrails.py` before anything uses it:
+- **Output:** the answer must be valid JSON in the analysis format, and every evidence id
+  it cites must exist in the data.
+- **Tool:** an action outside policy is rejected. Any action it suggests is dropped anyway.
+- **Policy:** any attempt to set autonomy or approval is rejected.
+- **Budget:** the same answer three times in a row stops the loop.
+
+**When the model and the rules disagree,** the card says so and asks for manual review.
+If the model thinks a change was a deliberate mitigation while the plan is to roll it back,
+a person must approve. Disagreement can only add caution, never remove it.
+
+**When the AI fails,** for example with no key, a network error or a rejected answer, the
+card shows "AI unavailable" or "Rejected by a guardrail" and marks the analysis for manual
+review. It keeps the original evidence and the raw answer for a person to read.
+
+**Operator correction:** the operator can correct the intent, failure mode, caller, callee
+or narrative. Each correction is saved in the audit log with who made it and why, and the
+card recomputes from the corrected values.
+
+**Swap the port live:** the "AI source" menu (or `REASONING_ADAPTER`) switches between the
+model, the deterministic rules adapter (same answer format, no key needed) and a fault
+adapter that replays the organizers' bad outputs (`fixtures/agentic/llm-faults.json`). Every
+one of those outputs is rejected by the guardrail the organizers expect.
+
+**One observed limitation:** in scenario A the commit message says "hotfix: cap ledger
+upstream connections during freeze". The model can reasonably read that as a deliberate
+mitigation, while the declared emergency pattern (`^EMERGENCY-`) does not match it. The app
+does not let the model decide: it shows the disagreement, the rollback still needs a person's
+approval, and the operator can record which reading is right.
 
 ## Architecture
 
@@ -116,8 +152,8 @@ HTTP or databases. It talks to the outside through ports, and `adapters/` implem
 
 ```
 core/        model, analysis (R1–R3, verify), safety (R4), lifecycle (R5–R6)
-adapters/    telemetry (fixture loader), store (SQLite), remediation (simulated mesh), reasoning
-app/api/     FastAPI: indicator, incident, summary, run / execute / verify / close
+adapters/    telemetry (fixture loader), store (SQLite), remediation (simulated mesh), reasoning (model, rules, fault)
+app/api/     FastAPI: indicator, incident, summary, AI analysis, run / execute / verify / close
 ui/          React + Vite dashboard (calls the API through /api)
 config/      platform.toml: every tunable threshold
 fixtures/    organizer scenario data (Part I A–H, corrected readings, Part II)
@@ -138,6 +174,9 @@ scripts/     command-line reports: r1_report.py, r2_report.py, r3_report.py, saf
 | POST | `/incidents/{id}/verification` | Re-check the indicator |
 | POST | `/incidents/{id}/close` | Close; refused without a recovered verification |
 | GET | `/incidents/{id}` | Full record and audit history |
+| GET | `/scenarios/{id}/ai` | AI analysis checked by the guardrails (`adapter=llm|rules|fault`, `fault=LLM-F1`…) |
+| POST | `/scenarios/{id}/ai/corrections` | Record an operator correction of the AI suggestion |
+| GET | `/ai/faults` | The bad model outputs the fault adapter can replay |
 
 Optional query parameter: `reading=corrected` (the default, Section 17 readings) or
 `reading=part1`.
@@ -148,8 +187,8 @@ Optional query parameter: `reading=corrected` (the default, Section 17 readings)
 python -m unittest discover -s tests -t . -v
 ```
 
-There are 88 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
-R1–R6, the safety chain, the summary text and the architecture rule. Each step also has
+There are 97 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
+R1–R6, the safety chain, the AI guardrails (every organizer fault), the summary text and the architecture rule. Each step also has
 a command-line report, for example `python scripts/r3_report.py`.
 
 ## Assumptions and known limits
@@ -163,7 +202,9 @@ a command-line report, for example `python scripts/r3_report.py`.
 - **Scope today is Part I (A–H), R1–R6.** The Part II fixtures (I–R) are included but not
   wired into the dashboard. Folders such as `agent/`, `app/worker/`, `core/pipeline/`,
   `core/learn/` and `adapters/remediation/git_pr.py` are placeholders for Part II.
-- **The model reasoning adapter is a placeholder.** See "Our AI approach".
+- **The AI card informs the operator but does not feed the safety chain directly.** A
+  disagreement or a correction asks for a person, and the existing checks already hold
+  rollbacks of recent human changes. The model never loosens a check.
 - There is a single operator and no login or role switcher.
 
 ## Team
@@ -183,4 +224,5 @@ The commit history shows who wrote each part.
 - The scenario fixtures and acceptance cases are from the organizers' challenge
   repository: https://github.com/LotifurShabbir/pset_final
 - Libraries: FastAPI and Uvicorn (API), React and Vite (dashboard). The core uses only
-  the Python standard library.
+  the Python standard library. Model service: Groq (`openai/gpt-oss-120b`), called over
+  HTTPS with the standard library.
