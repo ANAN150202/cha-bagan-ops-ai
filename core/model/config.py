@@ -37,6 +37,11 @@ class SafetyConfig:
     emergency_pattern: str
     default_autonomy: int
     approval_timeout_minutes: int
+    # Authors matching any of these (case-insensitive substring) are automation, not humans.
+    automation_principals: tuple[str, ...] = ("bot", "argocd", "flux", "ci@", "system:", "serviceaccount")
+    # Actions that may run without approval at L3, and the widest blast scope allowed for them.
+    auto_allowlist: tuple[str, ...] = ("retry_with_backoff", "refresh", "circuit_break", "roll_back")
+    auto_max_blast_scope: str = "route"
 
 
 @dataclass(frozen=True)

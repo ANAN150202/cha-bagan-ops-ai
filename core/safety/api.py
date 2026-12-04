@@ -2,37 +2,47 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
-
 from core.model.config import PlatformConfig
-from core.model.incident import Attribution, AutonomyLevel, BlastRadius, Plan, ProposedAction, Verdict
-from core.model.records import ConfigRevision
+from core.model.incident import Attribution, BlastRadius, Decision, Plan, ProposedAction, Verdict
+from core.safety.guards import GUARDS, SafetyContext
+from core.safety.ladder import build_plan
+
+__all__ = ["SafetyContext", "plan_ladder", "safety_chain", "blocking_reason"]
 
 
-@dataclass(frozen=True)
-class SafetyContext:
-    """Everything the guards need to decide about one action."""
-
-    now: datetime
-    target_revision: ConfigRevision | None  # the change the action would undo, if any
-    self_heal_enabled: bool
-    in_sync_window: bool
-    autonomy: AutonomyLevel
-    approved_by: str | None  # named human who approved this exact action, if any
-    actions_this_hour: int
-
-
-def plan_ladder(incident_id: str, attribution: Attribution, radius: BlastRadius,
+def plan_ladder(incident_id: str, attribution: Attribution, radius: BlastRadius | None,
                 config: PlatformConfig) -> Plan:
     """R4: ordered ladder plan; every action has idempotency, reversibility and blast radius."""
-    raise NotImplementedError
+    return build_plan(incident_id, attribution, radius, config)
 
 
 def safety_chain(action: ProposedAction, context: SafetyContext, config: PlatformConfig) -> Verdict:
     """R4/R5: run every guard in order; each refusal names the guard and the reason.
 
     Order: human recency, emergency pattern, self-heal ownership, sync window,
-    idempotency, blast radius, autonomy level, approval.
+    idempotency, blast radius, prior attempt, autonomy level, approval.
+
+    Every guard runs, so the audit trail shows all the reasons, not only the first.
+    Any REFUSE refuses. Otherwise a recorded approval clears the holds; without one,
+    any NEEDS_APPROVAL holds the action.
     """
-    raise NotImplementedError
+    results = []
+    for guard in GUARDS:
+        results.append(guard.check(action, context, config, list(results)))
+
+    if any(r.decision is Decision.REFUSE for r in results):
+        decision = Decision.REFUSE
+    elif results[-1].decision is Decision.ALLOW:  # the approval guard has the last word on holds
+        decision = Decision.ALLOW
+    else:
+        decision = Decision.NEEDS_APPROVAL
+    return Verdict(action_id=action.id, decision=decision, results=results)
+
+
+def blocking_reason(verdict: Verdict) -> str:
+    """The first guard that refused, else the first that held, as 'guard: reason'."""
+    for wanted in (Decision.REFUSE, Decision.NEEDS_APPROVAL):
+        for r in verdict.results:
+            if r.decision is wanted and r.guard != "approval":
+                return f"{r.guard}: {r.reason}"
+    return ""

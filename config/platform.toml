@@ -60,6 +60,11 @@ human_recency_minutes = 30
 emergency_pattern = "^EMERGENCY-"   # regex on the commit message
 default_autonomy = 1                # 0 observe, 1 suggest, 2 act with approval, 3 act within guardrails
 approval_timeout_minutes = 15       # a timed-out approval escalates, never auto-approves
+# Authors containing any of these are automation accounts, not human principals.
+automation_principals = ["bot", "argocd", "flux", "ci@", "system:", "serviceaccount"]
+# At autonomy 3 only these actions may run without approval, and only up to this blast scope.
+auto_allowlist = ["retry_with_backoff", "refresh", "circuit_break", "roll_back"]
+auto_max_blast_scope = "route"      # replica < route < service < multi-service < platform
 
 [agent_budget]
 max_steps = 12

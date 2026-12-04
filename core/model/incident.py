@@ -204,6 +204,7 @@ class ProposedAction:
     reversible: bool
     reversibility_note: str
     blast_radius: str
+    blast_scope: str = "service"  # replica, route, service, multi-service or platform
 
 
 @dataclass(frozen=True)
@@ -211,6 +212,7 @@ class Plan:
     id: str
     incident_id: str
     actions: list[ProposedAction]  # ordered least to most invasive
+    considered: list[str] = dc_field(default_factory=list)  # ladder levels skipped, with the reason
 
 
 @dataclass(frozen=True)
