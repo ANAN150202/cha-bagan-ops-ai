@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import Incident from "./Incident.jsx";
 import Run from "./Run.jsx";
 import Summary from "./Summary.jsx";
+import Term from "./Term.jsx";
 
 const OBJECTIVES = [
   { value: "", label: "From config (99.9%)" },
@@ -16,6 +17,18 @@ const RULE_NAMES = {
   "canary-route": "Canary route",
   "mesh-local-rate-limit": "Mesh rate limit (429)",
   "retried-attempt": "Retried attempt",
+};
+
+// The situation each practice emergency sets up (not what the tool decides).
+const SITUATION = {
+  A: "a connection limit was lowered",
+  B: "a new canary version is live",
+  C: "the gateway limits traffic",
+  D: "the mesh retries failed calls",
+  E: "one of six pods is crash-looping",
+  F: "a person changed it 22 min ago",
+  G: "a GitOps controller owns the setting",
+  H: "an earlier fix already failed",
 };
 
 const pct = (x, digits = 2) => `${(x * 100).toFixed(digits)}%`;
@@ -75,7 +88,8 @@ export default function App() {
 
       <div className="layout">
         <nav className="sidebar">
-          <h2>Scenarios</h2>
+          <h2>Practice emergencies</h2>
+          <p className="side-help">Pick one. The whole page shows how the tool handles it.</p>
           {list.map((s) => (
             <button
               key={s.id}
@@ -83,7 +97,10 @@ export default function App() {
               onClick={() => setSelected(s.id)}
             >
               <span className="sid">{s.id}</span>
-              <span className="stitle">{s.title}</span>
+              <span className="stitle">
+                {s.title}
+                {SITUATION[s.id] && <span className="ssit">{SITUATION[s.id]}</span>}
+              </span>
               <span className={`pill ${s.page ? "page" : "ok"}`}>{s.page ? "PAGE" : "OK"}</span>
               <span className="srate">{pct(s.user_error_rate)} · {burn(s.burn)}</span>
             </button>
@@ -137,7 +154,9 @@ function Indicator({ data, loading }) {
       </div>
 
       <section className={`card verdict ${data.page ? "page" : "ok"}`}>
-        <div className="verdict-label">{data.page ? "PAGE" : "NO PAGE"}</div>
+        <div className="verdict-label">
+          <Term k="page">{data.page ? "PAGE" : "NO PAGE"}</Term>
+        </div>
         <div>
           <div className="verdict-main">
             {data.page
@@ -153,16 +172,18 @@ function Indicator({ data, loading }) {
       </section>
 
       <section className="kpis">
-        <Kpi label="Raw error rate" value={pct(req.raw_error_rate)} note={`${num(rawTotal)} requests at the edge`} />
+        <Kpi label={<Term k="raw">Raw error rate</Term>} value={pct(req.raw_error_rate)} note={`${num(rawTotal)} requests at the edge`} />
         <Kpi
-          label="User-visible error rate"
+          label={<Term k="uservisible">User-visible error rate</Term>}
           value={pct(req.user_error_rate)}
           note={`${num(req.errors)} of ${num(req.total)} after exclusions`}
           strong
         />
-        <Kpi label="Burn rate" value={burn(data.burn.single_window)} note="error rate ÷ allowed error rate" strong />
+        <Kpi label={<Term k="burn">Burn rate</Term>} value={burn(data.burn.single_window)} note="error rate ÷ allowed error rate" strong />
         <div className="kpi">
-          <div className="kpi-label">Error budget used</div>
+          <div className="kpi-label">
+            <Term k="budget">Error budget used</Term>
+          </div>
           <div className="kpi-value">{pct(data.burn.budget_consumed)}</div>
           <div className="bar">
             <div className="bar-fill" style={{ width: `${Math.min(100, data.burn.budget_consumed * 100)}%` }} />

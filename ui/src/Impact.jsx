@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "./api.js";
+import Term from "./Term.jsx";
 
 const SEV = {
   "SEV-1": { cls: "page", note: "pages a human now" },
@@ -8,6 +9,7 @@ const SEV = {
   UNATTRIBUTED: { cls: "hold", note: "cause unclear, review requested" },
 };
 
+const SEV_TERM = { "SEV-1": "sev1", "SEV-2": "sev2", "SEV-3": "sev3", UNATTRIBUTED: "unattributed" };
 const pct = (x, d = 2) => `${(x * 100).toFixed(d)}%`;
 const num = (x) => Math.round(x).toLocaleString("en-US");
 const times = (x) => (x === null || x === undefined ? "–" : `${x.toFixed(2)}×`);
@@ -20,13 +22,15 @@ export default function Impact({ scenarioId, reading, level, reason, b }) {
   return (
     <section className={`card impact ${s.cls}`}>
       <div className="impact-head">
-        <span className={`sev ${s.cls}`}>{level}</span>
+        <span className={`sev ${s.cls}`}>
+          <Term k={SEV_TERM[level]}>{level}</Term>
+        </span>
         <div>
           <h3>How bad is it, and who is hit?</h3>
           <div className="muted">
-            {s.note} · scope: <b>{b.scope}</b>
+            {s.note} · <Term k="scope">scope</Term>: <b>{b.scope}</b>
             {b.pod && <> · pod <b className="mono">{b.pod}</b></>}
-            {b.subset && <> · subset <b>{b.subset}</b></>}
+            {b.subset && <> · subset <b><Term k={b.subset === "canary" ? "canary" : ""}>{b.subset}</Term></b></>}
           </div>
         </div>
       </div>
@@ -34,19 +38,25 @@ export default function Impact({ scenarioId, reading, level, reason, b }) {
 
       <div className="split">
         <div className="kpi strong">
-          <div className="kpi-label">User-visible error rate</div>
+          <div className="kpi-label">
+            <Term k="uservisible">User-visible error rate</Term>
+          </div>
           <div className="kpi-value">{pct(b.user_visible_error_rate)}</div>
           <div className="kpi-note">
             {num(b.user_visible_errors)} of {num(b.user_visible_requests)} user requests · charged to the budget
           </div>
         </div>
         <div className="kpi">
-          <div className="kpi-label">Internal error rate</div>
+          <div className="kpi-label">
+            <Term k="internal">Internal error rate</Term>
+          </div>
           <div className="kpi-value">{pct(b.internal_error_rate)}</div>
           <div className="kpi-note">{b.internal_basis}</div>
         </div>
         <div className="kpi">
-          <div className="kpi-label">Retry amplification</div>
+          <div className="kpi-label">
+            <Term k="amplification">Retry amplification</Term>
+          </div>
           <div className="kpi-value">{times(b.retry_amplification)}</div>
           <div className="kpi-note">
             {b.load_amplification ? `load ${times(b.load_amplification)}` : ""}

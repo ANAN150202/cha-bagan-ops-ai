@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import Impact from "./Impact.jsx";
+import Term from "./Term.jsx";
 
 const DECISION = {
   allow: { label: "ALLOW", cls: "ok" },
@@ -169,7 +170,7 @@ function Action({ x }) {
           L{x.ladder_level} {LEVELS[x.ladder_level - 1]}
         </span>
         <b>
-          {x.action.replace("_", " ")} {x.target}
+          <Term k={{ roll_back: "rollback", escalate: "escalate" }[x.action]}>{x.action.replace("_", " ")}</Term> {x.target}
         </b>
         {x.params?.to !== undefined && (
           <span className="mono muted">
@@ -178,7 +179,9 @@ function Action({ x }) {
         )}
       </div>
       <div className="badges">
-        <span className="badge">{x.idempotency_class}</span>
+        <span className="badge">
+          <Term k={x.idempotency_class === "idempotent" ? "idempotent" : ""}>{x.idempotency_class}</Term>
+        </span>
         <span className="badge">{x.reversible ? "reversible" : "not reversible"}</span>
         <span className="badge">blast: {x.blast_scope}</span>
       </div>
