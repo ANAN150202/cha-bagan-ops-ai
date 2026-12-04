@@ -4,8 +4,8 @@ Run from the repo root:
     python -m uvicorn app.api.main:app --reload --port 8000
 
 So far: service directory, objectives, scenario list, the R1 indicator per scenario, and the
-incident view (R2 cause with evidence, R4 plan, safety verdict per action), plus a lookup that
-opens any evidence record by id.
+incident view (R2 cause with evidence, R3 blast radius and severity, R4 plan, safety verdict per
+action), plus a lookup that opens any evidence record by id.
 
 Owner: Adil.
 """
@@ -24,7 +24,8 @@ from adapters.telemetry.fixture_loader import Scenario, load_index, load_scenari
 from adapters.telemetry.safety_inputs import decision_time, revision_for, safety_context
 from app.api import errors
 from app.settings import ROOT, load_config
-from core.analysis.api import burn_ladder, compute_sli, compute_sli_from_metrics, rank_candidates
+from core.analysis.api import (blast_radius, burn_ladder, compute_sli, compute_sli_from_metrics,
+                               rank_candidates, severity)
 from core.model.config import Objective, PlatformConfig
 from core.model.errors import DomainError, ErrorCode
 from core.model.incident import BurnResult, SliResult
@@ -191,18 +192,29 @@ def _attribution(reading: Reading, scenario_id: str):
     return rank_candidates(s.metrics, s.logs, s.spans, s.revisions, CONFIG, decision_time(s), reading)
 
 
+@lru_cache(maxsize=64)
+def _impact(reading: Reading, scenario_id: str):
+    s = _scenario(reading, scenario_id)
+    radius = blast_radius(s.requests, s.metrics, s.logs, s.spans, s.context, s.window, CONFIG, reading)
+    burn = burn_ladder(s.requests, CONFIG.edge_service, s.window, CONFIG)
+    level, reason = severity(burn, radius, _attribution(reading, scenario_id)[0])
+    return radius, level, reason
+
+
 @app.get("/scenarios/{scenario_id}/incident")
 def incident(scenario_id: str, reading: Reading = ReadingParam,
              autonomy: int | None = Query(None, ge=0, le=3, description="Autonomy level L0-L3"),
              approved_by: str | None = Query(None, min_length=1, max_length=64,
                                              description="Named human approving every proposed action")) -> dict:
-    """R2 + R4: the attributed cause with its evidence, the recovery plan, and the safety-chain
-    verdict for each action. Approval here is a what-if: it is not stored yet."""
+    """R2 + R3 + R4: the attributed cause with its evidence, the blast radius and severity, the
+    recovery plan, and the safety-chain verdict for each action. Approval here is a what-if: it is
+    not stored yet."""
     s = _scenario(reading, scenario_id)
     ranked = _attribution(reading, scenario_id)
     cause = ranked[0]
     rev = revision_for(s, cause)
-    plan = plan_ladder(f"INC-{s.id}", cause, None, CONFIG)
+    radius, level, reason = _impact(reading, scenario_id)
+    plan = plan_ladder(f"INC-{s.id}", cause, radius, CONFIG)
     ctx = safety_context(s, rev, CONFIG, autonomy, approved_by)
     actions = []
     for action in plan.actions:
@@ -214,6 +226,9 @@ def incident(scenario_id: str, reading: Reading = ReadingParam,
         "decision_time": ctx.now.isoformat(),
         "autonomy": ctx.autonomy.value,
         "approved_by": approved_by,
+        "severity": level.value,
+        "severity_reason": reason,
+        "blast_radius": _jsonable(radius),
         "attribution": _jsonable(cause),
         "change": _jsonable(rev) if rev else None,
         "other_candidates": len(ranked) - 1,
