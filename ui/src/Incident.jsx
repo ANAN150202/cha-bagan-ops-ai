@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
+import Impact from "./Impact.jsx";
 
 const DECISION = {
   allow: { label: "ALLOW", cls: "ok" },
@@ -59,6 +60,8 @@ export default function Incident({ scenarioId, reading }) {
         </button>
         <span className="muted">Approval here is a preview; it is not saved yet.</span>
       </section>
+
+      <Impact scenarioId={scenarioId} reading={reading} level={data.severity} reason={data.severity_reason} b={data.blast_radius} />
 
       <section className={`card cause ${a.declined ? "declined" : ""}`}>
         <div className="cause-head">

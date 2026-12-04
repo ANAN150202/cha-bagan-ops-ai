@@ -100,7 +100,7 @@ export default function App() {
               1 · Is it burning? <span className="muted">(R1)</span>
             </button>
             <button className={view === "incident" ? "on" : ""} onClick={() => setView("incident")}>
-              2 · What broke, and is it safe to fix? <span className="muted">(R2, R4)</span>
+              2 · How bad, what broke, is it safe to fix? <span className="muted">(R2, R3, R4)</span>
             </button>
           </div>
           {view === "indicator" && data && <Indicator data={data} loading={loading} />}

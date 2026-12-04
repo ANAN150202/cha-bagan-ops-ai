@@ -219,3 +219,20 @@ details table { margin-top: 6px; font-size: 13px; }
 
 /* long titles: keep the status pill its natural height */
 .scenario .pill { align-self: start; }
+
+/* R3 impact and severity */
+.impact { border-left: 6px solid var(--muted); }
+.impact.page { border-left-color: var(--page); }
+.impact.hold { border-left-color: var(--hold); }
+.impact.ok { border-left-color: var(--ok); }
+.impact-head { display: flex; align-items: center; gap: 14px; }
+.impact-head h3 { margin: 0 0 2px; }
+.sev { font-size: 22px; font-weight: 800; letter-spacing: 0.03em; padding: 6px 12px; border-radius: 8px; white-space: nowrap; }
+.sev.page { background: var(--page-bg); color: var(--page); }
+.sev.hold { background: var(--hold-bg); color: var(--hold); }
+.sev.ok { background: var(--ok-bg); color: var(--ok); }
+.split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 10px 0 4px; }
+.counters { width: auto; margin-top: 8px; }
+.counters td { padding: 3px 14px 3px 0; }
+.svc { margin: 0; padding-left: 18px; font-size: 14px; }
+.svc li { margin-bottom: 4px; }
