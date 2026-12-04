@@ -32,4 +32,21 @@ export const api = {
     get(`/scenarios/${id}/ai`, { reading, adapter, fault, refresh: refresh ? "true" : undefined }),
   aiCorrect: (id, reading, body) => post(`/scenarios/${id}/ai/corrections`, body, { reading }),
   aiFaults: () => get("/ai/faults"),
+  // operator console
+  inbox: () => get("/operator/inbox"),
+  opIncident: (id) => get(`/operator/incidents/${id}`),
+  opDecision: (id, body) => post(`/operator/incidents/${id}/decision`, body),
+  opReview: (id) => get(`/operator/incidents/${id}/review`),
+  replay: (scenario, planner, secondsPerMinute) =>
+    post("/operator/replay", { scenario, planner: planner || undefined, seconds_per_minute: secondsPerMinute }),
+  watches: () => get("/operator/watches"),
+  budget: () => get("/operator/budget"),
+  calibration: (runRules) => get("/operator/calibration", { run_rules: runRules ? "true" : undefined }),
+  catalog: () => get("/agent/incidents"),
+  agentRun: (scenario, planner) => post("/agent/runs", { scenario, planner: planner || undefined }),
+  agentGet: (runId) => get(`/agent/runs/${runId}`),
+  agentAnswer: (runId, actor, answer) => post(`/agent/runs/${runId}/answer`, { actor, answer }),
+  agentCorrect: (runId, body) => post(`/agent/runs/${runId}/correction`, body),
+  controls: () => get("/platform/controls"),
+  setControls: (body) => post("/platform/controls", body),
 };

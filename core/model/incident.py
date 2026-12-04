@@ -55,6 +55,15 @@ class EventType(str, Enum):
     AI_ANALYZED = "ai_analyzed"  # model answer accepted by the guardrails
     AI_REJECTED = "ai_rejected"  # model answer rejected, or the model unavailable: manual review
     AI_CORRECTED = "ai_corrected"  # an operator corrected the model's suggestion
+    AGENT_STEP = "agent_step"  # one step of the bounded agent's trajectory (R15)
+    AGENT_STOPPED = "agent_stopped"  # the agent finished, paused, escalated or was stopped
+    AGENT_CORRECTED = "agent_corrected"  # an operator corrected the agent's attribution (reused later, R14)
+    INJECTION_FLAGGED = "injection_flagged"  # suspected prompt injection found in the evidence (R16)
+    KILL_SWITCH = "kill_switch"  # the kill switch was pressed or released
+    AUTONOMY_CHANGED = "autonomy_changed"  # a person changed the platform's autonomy level
+    CAUSE_REMOVED = "cause_removed"  # R12: the attributed change is no longer in effect
+    SYMPTOM_RESOLVED = "symptom_resolved"  # R12: the indicator is back inside objective after the hold period
+    SYMPTOM_PERSISTS = "symptom_persists"  # R12: cause removed, symptom still present
 
 
 class LadderLevel(IntEnum):

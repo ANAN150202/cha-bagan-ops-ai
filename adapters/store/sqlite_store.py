@@ -45,8 +45,12 @@ class SqliteStore:
     # ---------- history ----------
 
     def next_event_id(self) -> str:
+        """A new id, never handed out twice even when several threads (agent runs, replays,
+        API requests) ask before either has appended its event."""
         with self._lock:
             n = self._db.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM events").fetchone()[0]
+            n = max(n, getattr(self, "_issued", 0) + 1)
+            self._issued = n
         return f"EVT-{n:05d}"
 
     def append(self, event: HistoryEvent) -> None:

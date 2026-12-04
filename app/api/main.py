@@ -220,7 +220,8 @@ def incident(scenario_id: str, reading: Reading = ReadingParam,
     plan = plan_ladder(f"INC-{s.id}", cause, radius, CONFIG)
     from app.api.ai import review
     ai_review = review(reading, scenario_id, ai_adapter, ai_fault)
-    ctx = safety_context(s, rev, CONFIG, autonomy, approved_by, ai_review)
+    from app.api.agent import effective_autonomy
+    ctx = safety_context(s, rev, CONFIG, effective_autonomy(autonomy), approved_by, ai_review)
     actions = []
     for action in plan.actions:
         verdict = safety_chain(action, ctx, CONFIG)
@@ -255,8 +256,10 @@ def record(scenario_id: str, record_id: str, reading: Reading = ReadingParam) ->
 
 
 # R5 + R6 routes (imported last: they reuse the caches above)
-from app.api import ai, incidents, summary  # noqa: E402
+from app.api import agent, ai, incidents, operator, summary  # noqa: E402
 
 app.include_router(incidents.router)
 app.include_router(summary.router)
 app.include_router(ai.router)
+app.include_router(agent.router)
+app.include_router(operator.router)

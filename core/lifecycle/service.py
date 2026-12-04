@@ -35,6 +35,7 @@ from core.safety.api import blocking_reason, safety_chain
 from core.safety.guards import SafetyContext
 
 E = EventType
+HOLD_PERIOD_MINUTES = 10  # R12: how long the indicator must stay inside objective before it counts as resolved
 
 
 @dataclass
@@ -233,6 +234,21 @@ class IncidentService:
         v = check(case.before_rate, after, case.objective, removed, why)
         rec["verification"] = {**asdict(v), "before_rate": case.before_rate, "after_rate": after}
         self._event(rec, E.RECOVERY_VERIFIED, actor, v.note, **rec["verification"])
+        # R12: the two results are recorded separately, read by the same evaluator after a hold period
+        hold = HOLD_PERIOD_MINUTES
+        self._event(rec, E.CAUSE_REMOVED if v.cause_removed else E.ACTION_REFUSED, "platform",
+                    ("cause removed: " if v.cause_removed else "cause NOT removed: ") + why,
+                    cause_removed=v.cause_removed)
+        if v.symptom_resolved:
+            self._event(rec, E.SYMPTOM_RESOLVED, "platform",
+                        f"symptom resolved: user-visible error rate {after:.2%} stayed inside objective over the "
+                        f"{hold}-minute hold period", symptom_resolved=True, hold_minutes=hold)
+        else:
+            self._event(rec, E.SYMPTOM_PERSISTS, "platform",
+                        f"{'cause removed, ' if v.cause_removed else ''}symptom persists: user-visible error rate "
+                        f"{after:.2%} after the {hold}-minute hold period" +
+                        ("; holding instead of retrying the same fix (possible metastable state)" if v.cause_removed else ""),
+                        symptom_resolved=False, hold_minutes=hold)
         if not (v.symptom_resolved and v.cause_removed):
             rec["failed_attempts"].append(rec.get("last_action") or {})
             self._move(rec, Status.PLANNING)
