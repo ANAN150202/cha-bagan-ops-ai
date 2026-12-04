@@ -59,6 +59,7 @@ class PlatformConfig:
     safety: SafetyConfig
     agent_budget: AgentBudget
     services: list[ServiceInfo] = field(default_factory=list)
+    burn_assumption: str = "sustained"  # how to treat windows longer than the data
 
     def objective_for(self, service: str) -> Objective:
         return self.overrides.get(service, self.default_objective)
@@ -87,4 +88,5 @@ class PlatformConfig:
             safety=SafetyConfig(**raw["safety"]),
             agent_budget=AgentBudget(**raw["agent_budget"]),
             services=[ServiceInfo(**s) for s in raw.get("services", [])],
+            burn_assumption=str(raw.get("burn", {}).get("long_window_assumption", "sustained")),
         )

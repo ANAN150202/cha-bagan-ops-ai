@@ -14,23 +14,26 @@ from core.model.incident import (
 )
 from core.model.records import ConfigRevision, LogLine, MetricSample, RequestObservation, TraceSpan
 
+from core.analysis import burn as _burn
+from core.analysis import sli as _sli
+
 
 def compute_sli(requests: list[RequestObservation], service: str, window: Window,
                 config: PlatformConfig) -> SliResult:
     """R1: SLI with each exclusion applied and counted separately."""
-    raise NotImplementedError
+    return _sli.compute_sli(requests, service, window, config)
 
 
 def compute_sli_from_metrics(series: list[MetricSample], service: str, window: Window,
                              config: PlatformConfig) -> SliResult:
     """R1: the same SLI from the metric path, as a second independent route."""
-    raise NotImplementedError
+    return _sli.compute_sli_from_metrics(series, service, window, config)
 
 
-def burn_ladder(sli_by_window: dict[int, SliResult | None], service: str,
+def burn_ladder(requests: list[RequestObservation], service: str, window: Window,
                 config: PlatformConfig) -> BurnResult:
-    """R1: four-tier multi-window burn rate. Keys are window lengths in minutes."""
-    raise NotImplementedError
+    """R1: four-tier multi-window burn rate and error budget, evaluated at window.end."""
+    return _burn.burn_ladder(requests, service, window, config)
 
 
 def rank_candidates(series: list[MetricSample], logs: list[LogLine], spans: list[TraceSpan],

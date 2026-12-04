@@ -17,11 +17,18 @@ edge_service = "gateway-edge"
 [slo.overrides]
 # Example: payments-api = { objective = 0.99, window_days = 30 }
 
-# The three exclusions (Decision 1). Each can be switched off to see its effect.
+# The three exclusions (Decision 1), applied in this order. Set one to false to see
+# its effect. Names match the organizers' acceptance cases.
 [exclusions]
-canary = true            # traffic matched by an active canary route
-rate_limited = true      # requests shed by the mesh's local rate limiter
-retry_of_failed = true   # retried attempts of a request that already counts as failed
+"canary-route" = true            # traffic matched by an active canary route
+"mesh-local-rate-limit" = true   # requests shed by the mesh's local rate limiter
+"retried-attempt" = true         # retried attempts of a request that already counts as failed
+
+[burn]
+# The fixtures cover 5 minutes; the ladder's windows run to 3 days. For windows longer
+# than the data: "sustained" (observed rate held, Part I and Appendix C),
+# "clean-prior" (no errors before the data, Section 17 item 5) or "no-data".
+long_window_assumption = "sustained"
 
 # Multi-window multi-burn-rate ladder (R1). Fixed by the statement; all four tiers page.
 [[burn_ladder]]

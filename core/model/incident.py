@@ -147,7 +147,12 @@ class BurnResult:
     single_window_burn: float  # shown beside the ladder for comparison
     tiers: list[BurnTier]
     budget_remaining: float  # fraction of the window's budget, 0..1
+    budget_consumed: float = 0.0  # fraction of the budget this data consumed
     assumptions: list[str] = dc_field(default_factory=list)
+
+    @property
+    def firing_tiers(self) -> list[int]:
+        return [t.tier for t in self.tiers if t.firing]
 
 
 # ---------- Attribute (R2) ----------
