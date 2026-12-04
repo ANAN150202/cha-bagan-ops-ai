@@ -221,7 +221,3 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-
-# Local assistant config (never pushed)
-CLAUDE.md
-.claude/
