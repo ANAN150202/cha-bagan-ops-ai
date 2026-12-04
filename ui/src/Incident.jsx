@@ -20,15 +20,20 @@ export default function Incident({ scenarioId, reading }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [opened, setOpened] = useState(null);
+  const [aiSource, setAiSource] = useState("");
+  const [aiVersion, setAiVersion] = useState(0);
+
+  // The AI source chosen in the AI card also feeds the ai-review safety check below.
+  const [aiAdapter, aiFault] = aiSource.startsWith("LLM-") ? ["fault", aiSource] : [aiSource || undefined, undefined];
 
   useEffect(() => {
     setError(null);
     setOpened(null);
     api
-      .incident(scenarioId, reading, autonomy, approved ? "sre-demo" : undefined)
+      .incident(scenarioId, reading, autonomy, approved ? "sre-demo" : undefined, aiAdapter, aiFault)
       .then(setData)
       .catch(setError);
-  }, [scenarioId, reading, autonomy, approved]);
+  }, [scenarioId, reading, autonomy, approved, aiSource, aiVersion]);
 
   const openRecord = (ref) =>
     api.record(scenarioId, ref, reading).then(setOpened).catch(setError);
@@ -137,7 +142,14 @@ export default function Incident({ scenarioId, reading }) {
         )}
       </section>
 
-      <Ai scenarioId={scenarioId} reading={reading} onOpen={openRecord} />
+      <Ai
+        scenarioId={scenarioId}
+        reading={reading}
+        onOpen={openRecord}
+        source={aiSource}
+        setSource={setAiSource}
+        onChanged={() => setAiVersion((v) => v + 1)}
+      />
 
       <section className="card">
         <h3>Recovery plan and safety checks</h3>
@@ -160,6 +172,16 @@ export default function Incident({ scenarioId, reading }) {
         )}
       </section>
     </div>
+  );
+}
+
+function AiCheck({ g }) {
+  if (!g) return null;
+  const d = DECISION[g.decision];
+  return (
+    <p className="ai-check">
+      <span className={`pill ${d.cls}`}>AI check: {d.label}</span> {g.reason}
+    </p>
   );
 }
 
@@ -189,6 +211,7 @@ function Action({ x }) {
         <span className="badge">blast: {x.blast_scope}</span>
       </div>
       {x.reason && <p className="reason">{x.reason}</p>}
+      {!x.reason?.startsWith("ai-review") && <AiCheck g={x.guards.find((g) => g.guard === "ai-review")} />}
       <details>
         <summary>All {x.guards.length} safety checks</summary>
         <table>

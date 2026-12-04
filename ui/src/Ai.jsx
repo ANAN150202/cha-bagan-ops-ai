@@ -18,8 +18,7 @@ const INTENT = {
   unclear: "unclear",
 };
 
-export default function Ai({ scenarioId, reading, onOpen }) {
-  const [source, setSource] = useState("");
+export default function Ai({ scenarioId, reading, onOpen, source, setSource, onChanged }) {
   const [faults, setFaults] = useState([]);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -33,7 +32,10 @@ export default function Ai({ scenarioId, reading, onOpen }) {
     setError(null);
     return api
       .ai(scenarioId, reading, adapter, fault, refresh)
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        if (refresh) onChanged();
+      })
       .catch(setError)
       .finally(() => setBusy(false));
   };
@@ -54,7 +56,11 @@ export default function Ai({ scenarioId, reading, onOpen }) {
 
   const submitFix = () => {
     setError(null);
-    api.aiCorrect(scenarioId, reading, fix).then(() => load()).catch(setError);
+    api
+      .aiCorrect(scenarioId, reading, fix)
+      .then(() => load())
+      .then(onChanged)
+      .catch(setError);
   };
 
   const st = data ? STATUS[data.status] : null;
@@ -172,8 +178,9 @@ export default function Ai({ scenarioId, reading, onOpen }) {
           )}
 
           <p className="muted">
-            The model only explains. The recovery plan and the safety checks below still decide what may run, and
-            nothing the model says can loosen them.
+            This answer feeds the <b>AI check</b> in the safety checks below: a change the AI reads as a deliberate
+            mitigation, a disagreement with the rules, or no checked answer holds the fix for a person. The AI can
+            only add caution; it never runs anything itself.
           </p>
 
           {(data.status === "unavailable" || data.status === "rejected") && (

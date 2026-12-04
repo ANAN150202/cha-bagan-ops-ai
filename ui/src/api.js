@@ -20,8 +20,8 @@ const post = (path, body = {}, params = {}) => get(path, params, body);
 export const api = {
   scenarios: (reading, objective) => get("/scenarios", { reading, objective }),
   indicator: (id, reading, objective) => get(`/scenarios/${id}/indicator`, { reading, objective }),
-  incident: (id, reading, autonomy, approvedBy) =>
-    get(`/scenarios/${id}/incident`, { reading, autonomy, approved_by: approvedBy }),
+  incident: (id, reading, autonomy, approvedBy, aiAdapter, aiFault) =>
+    get(`/scenarios/${id}/incident`, { reading, autonomy, approved_by: approvedBy, ai_adapter: aiAdapter, ai_fault: aiFault }),
   record: (id, recordId, reading) => get(`/scenarios/${id}/records/${recordId}`, { reading }),
   summary: (id, reading) => get(`/scenarios/${id}/summary`, { reading }),
   run: (id, reading, fresh) => post(`/scenarios/${id}/runs`, {}, { reading, new: fresh ? "true" : undefined }),

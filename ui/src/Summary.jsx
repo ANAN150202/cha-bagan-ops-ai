@@ -27,7 +27,14 @@ export default function Summary({ scenarioId, reading, view, onGo }) {
       </div>
       <div className="summary-grid">
         <div>
-          <div className="summary-label">Why</div>
+          <div className="summary-label">
+            Why{" "}
+            {s.why_source === "ai" ? (
+              <span className="ai-tag" title={s.ai?.model}>AI</span>
+            ) : (
+              s.ai && s.ai.status !== "rules" && <span className="ai-tag off">rules (AI {s.ai.status})</span>
+            )}
+          </div>
           <p>{s.why}</p>
         </div>
         <div>
