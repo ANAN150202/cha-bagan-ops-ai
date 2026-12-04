@@ -59,6 +59,14 @@ def latest_change(s: Scenario) -> ConfigRevision | None:
     return next(r for r in before if r.committed_at == newest)
 
 
+def revision_for(s: Scenario, attribution: Attribution) -> ConfigRevision | None:
+    """The recorded revision an attribution points at (same commit and field), if any."""
+    if attribution.declined and attribution.change_event is None:
+        return None
+    return next((r for r in s.revisions if r.commit_sha == attribution.change_event
+                 and r.field == attribution.field), None)
+
+
 def attribution_from(revision: ConfigRevision | None,
                      mode: FailureMode = FailureMode.UNKNOWN) -> Attribution:
     if revision is None:

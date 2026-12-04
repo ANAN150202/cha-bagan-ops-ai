@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from core.model.config import PlatformConfig
 from core.model.incident import (
     Attribution,
@@ -14,6 +16,7 @@ from core.model.incident import (
 )
 from core.model.records import ConfigRevision, LogLine, MetricSample, RequestObservation, TraceSpan
 
+from core.analysis import attribution as _attribution
 from core.analysis import burn as _burn
 from core.analysis import sli as _sli
 
@@ -37,12 +40,14 @@ def burn_ladder(requests: list[RequestObservation], service: str, window: Window
 
 
 def rank_candidates(series: list[MetricSample], logs: list[LogLine], spans: list[TraceSpan],
-                    revisions: list[ConfigRevision], config: PlatformConfig) -> list[Attribution]:
+                    revisions: list[ConfigRevision], config: PlatformConfig,
+                    now: datetime | None = None, reading: str = "corrected") -> list[Attribution]:
     """R2: candidate causes ranked by mechanism, each with evidence and ruled-out alternatives.
 
     Returns a single declined Attribution when the evidence does not support a cause.
+    `now` is the decision time; changes after it are ignored.
     """
-    raise NotImplementedError
+    return _attribution.rank_candidates(series, logs, spans, revisions, config.edge_service, now, reading)
 
 
 def blast_radius(requests: list[RequestObservation], series: list[MetricSample],

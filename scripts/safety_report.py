@@ -1,13 +1,13 @@
 """Print the recovery plan and the safety-chain verdict for each scenario (R4/R5).
 
 Run from the repo root:
-    python scripts/safety_report.py                       # A, F, G, H at the configured autonomy
+    python scripts/safety_report.py                       # every scenario at the configured autonomy
     python scripts/safety_report.py --scenario F --detail # every guard's reason for F
     python scripts/safety_report.py --autonomy 3          # same data, different autonomy level
     python scripts/safety_report.py --scenario F --approved-by sre-demo
 
-Until R2 attribution is wired in, the target change is the latest revision before the
-decision time (a stand-in, printed as such).
+The target change comes from R2 attribution. A declined attribution gets a plan that
+only escalates.
 """
 
 from __future__ import annotations
@@ -21,8 +21,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from adapters.telemetry.fixture_loader import load_index, load_scenario  # noqa: E402
-from adapters.telemetry.safety_inputs import attribution_from, latest_change, safety_context  # noqa: E402
+from adapters.telemetry.safety_inputs import decision_time, revision_for, safety_context  # noqa: E402
 from app.settings import load_config  # noqa: E402
+from core.analysis.api import rank_candidates  # noqa: E402
 from core.safety.api import blocking_reason, plan_ladder, safety_chain  # noqa: E402
 
 MARK = {"allow": "ALLOW", "needs_approval": "HOLD ", "refuse": "REFUSE"}
@@ -39,8 +40,9 @@ def main() -> None:
 
     cfg = load_config()
     folder = ROOT / cfg.fixtures_dir / ("corrected" if args.reading == "corrected" else "")
-    wanted = [args.scenario] if args.scenario else list("AFGH")
+    wanted = [args.scenario] if args.scenario else None
     entries = {str(e["id"]): e for e in load_index(folder)}
+    wanted = wanted or list(entries)
     unknown = [w for w in wanted if w not in entries]
     if unknown:
         sys.exit(f"Unknown scenario {unknown[0]!r}. Known: {', '.join(entries)}")
@@ -50,14 +52,19 @@ def main() -> None:
           f"approval: {args.approved_by or 'none'}\n")
     for sid in wanted:
         s = load_scenario(folder / entries[sid]["file"])
-        rev = latest_change(s)
-        plan = plan_ladder(f"INC-{s.id}", attribution_from(rev), None, cfg)
+        attribution = rank_candidates(s.metrics, s.logs, s.spans, s.revisions, cfg,
+                                      decision_time(s), args.reading)[0]
+        rev = revision_for(s, attribution)
+        plan = plan_ladder(f"INC-{s.id}", attribution, None, cfg)
         ctx = safety_context(s, rev, cfg, level, args.approved_by)
         print(f"== {s.id}: {s.title}")
-        if rev:
-            print(f"   target change (stand-in for R2): {rev.object_kind}/{rev.object_name} "
-                  f"{rev.field} {rev.previous_value} -> {rev.current_value}, commit {rev.commit_sha} "
-                  f"by {rev.author}")
+        if attribution.declined:
+            print(f"   cause: not attributed ({attribution.failure_mode.value}); "
+                  f"missing {', '.join(attribution.missing_evidence)}")
+        else:
+            print(f"   cause (R2): {attribution.object_kind}/{attribution.object_name} {attribution.field} "
+                  f"{attribution.previous_value} -> {attribution.current_value}, commit "
+                  f"{attribution.change_event} by {rev.author if rev else 'unknown'}")
         for c in plan.considered:
             print(f"   - {c}")
         for action in plan.actions:
