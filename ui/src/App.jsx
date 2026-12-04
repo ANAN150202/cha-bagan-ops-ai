@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
+import Incident from "./Incident.jsx";
 
 const OBJECTIVES = [
   { value: "", label: "From config (99.9%)" },
@@ -28,6 +29,7 @@ export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [view, setView] = useState("indicator");
 
   useEffect(() => {
     api.scenarios(reading, objective).then(setList).catch(setError);
@@ -48,7 +50,7 @@ export default function App() {
       <header className="topbar">
         <div>
           <h1>CHA-BAGAN OPS AI</h1>
-          <p className="sub">Incident commander · R1 user-visible indicator</p>
+          <p className="sub">Incident commander · observe, attribute, decide</p>
         </div>
         <div className="controls">
           <label>
@@ -93,7 +95,16 @@ export default function App() {
               {error.detail && <p>{error.detail}</p>}
             </div>
           )}
-          {data && <Indicator data={data} loading={loading} />}
+          <div className="tabs">
+            <button className={view === "indicator" ? "on" : ""} onClick={() => setView("indicator")}>
+              1 · Is it burning? <span className="muted">(R1)</span>
+            </button>
+            <button className={view === "incident" ? "on" : ""} onClick={() => setView("incident")}>
+              2 · What broke, and is it safe to fix? <span className="muted">(R2, R4)</span>
+            </button>
+          </div>
+          {view === "indicator" && data && <Indicator data={data} loading={loading} />}
+          {view === "incident" && <Incident scenarioId={selected} reading={reading} />}
         </main>
       </div>
     </div>

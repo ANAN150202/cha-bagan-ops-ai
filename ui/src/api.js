@@ -17,4 +17,7 @@ async function get(path, params = {}) {
 export const api = {
   scenarios: (reading, objective) => get("/scenarios", { reading, objective }),
   indicator: (id, reading, objective) => get(`/scenarios/${id}/indicator`, { reading, objective }),
+  incident: (id, reading, autonomy, approvedBy) =>
+    get(`/scenarios/${id}/incident`, { reading, autonomy, approved_by: approvedBy }),
+  record: (id, recordId, reading) => get(`/scenarios/${id}/records/${recordId}`, { reading }),
 };
