@@ -23,7 +23,8 @@ def decision_time(s: Scenario) -> datetime:
 
 
 def safety_context(s: Scenario, revision: ConfigRevision | None, config: PlatformConfig,
-                   autonomy: int | None = None, approved_by: str | None = None) -> SafetyContext:
+                   autonomy: int | None = None, approved_by: str | None = None,
+                   ai_review: dict | None = None) -> SafetyContext:
     ctx = s.context
     windows = [w for w in ctx.get("sync_windows", []) if w.get("kind") == "deny" and w.get("active_at_end")]
     note = ""
@@ -43,6 +44,7 @@ def safety_context(s: Scenario, revision: ConfigRevision | None, config: Platfor
         human_principals=tuple(ctx.get("human_principals", [])),
         emergency_pattern=ctx.get("declared_emergency_pattern"),
         prior_attempts=(attempt,) if isinstance(attempt, dict) else (),
+        extra={"ai_review": ai_review} if ai_review is not None else {},
     )
 
 

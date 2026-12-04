@@ -7,7 +7,10 @@ from pathlib import Path
 from adapters.telemetry.fixture_loader import load_index, load_scenario
 from adapters.telemetry.safety_inputs import attribution_from, latest_change, safety_context
 from app.settings import load_config
-from core.model.incident import Decision, IdempotencyClass, LadderLevel
+from datetime import datetime, timezone
+
+from core.model.incident import AutonomyLevel, Decision, IdempotencyClass, LadderLevel, ProposedAction
+from core.safety.guards import SafetyContext
 from core.safety.api import blocking_reason, plan_ladder, safety_chain
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -174,8 +177,36 @@ class SafetyTest(unittest.TestCase):
         v = self.verdict(self.part1["F"])
         self.assertEqual([r.guard for r in v.results],
                          ["human-recency", "emergency-pattern", "self-heal-ownership", "sync-window",
-                          "idempotency", "blast-radius", "prior-attempt", "autonomy-level", "approval"])
+                          "idempotency", "blast-radius", "prior-attempt", "autonomy-level", "ai-review",
+                          "approval"])
         self.assertTrue(all(r.reason for r in v.results))
+
+
+class AiReviewGuardTest(unittest.TestCase):
+    def setUp(self):
+        from core.safety.guards import AiReviewGuard
+        self.g = AiReviewGuard()
+        self.cfg = load_config()
+        self.roll = ProposedAction(id="x", ladder_level=LadderLevel.ROLL_BACK, action="roll_back",
+                                   target="DestinationRule/x", params={"to": "200"},
+                                   idempotency_class=IdempotencyClass.IDEMPOTENT, reversible=True,
+                                   reversibility_note="", blast_radius="one service")
+
+    def run_guard(self, review):
+        ctx = SafetyContext(now=datetime(2026, 1, 1, tzinfo=timezone.utc), target_revision=None,
+                            autonomy=AutonomyLevel.L3_ACT_WITHIN_GUARDRAILS,
+                            extra={"ai_review": review} if review is not None else {})
+        return self.g.check(self.roll, ctx, self.cfg, [])
+
+    def test_only_ever_adds_caution(self):
+        self.assertEqual(self.run_guard(None).decision, Decision.ALLOW)
+        self.assertEqual(self.run_guard({"status": "ok", "intent": "mistake"}).decision, Decision.ALLOW)
+        for review in ({"status": "ok", "intent": "deliberate_mitigation"},
+                       {"status": "unavailable", "problems": ["offline"]},
+                       {"status": "rejected", "guardrail": "tool"},
+                       {"status": "ok", "intent": "mistake",
+                        "disagreements": [{"field": "failure_mode", "ai": "pod_crash", "rules": "host_ejection"}]}):
+            self.assertEqual(self.run_guard(review).decision, Decision.NEEDS_APPROVAL, review)
 
 
 if __name__ == "__main__":

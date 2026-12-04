@@ -1,5 +1,6 @@
 """R4/R5: safety chain, one class per guard, in order: human recency, emergency pattern,
-self-heal ownership, sync window, idempotency, blast radius, autonomy level, approval.
+self-heal ownership, sync window, idempotency, blast radius, prior attempt, autonomy level,
+AI review, approval.
 
 Each guard answers ALLOW, NEEDS_APPROVAL or REFUSE for one proposed action, and always says
 why. Approval can satisfy a NEEDS_APPROVAL; nothing overrides a REFUSE. To add a guard,
@@ -206,6 +207,46 @@ class AutonomyGuard:
         return GuardResult(self.name, HOLD, reason)
 
 
+class AiReviewGuard:
+    """The AI's reading of the evidence, as a guard. It can only add caution: it holds a config
+    change when the model reads it as a deliberate mitigation, disagrees with the rules about the
+    failure, or could not give a checked answer. It never refuses and never allows on its own;
+    a named human's approval clears its hold like any other.
+
+    The review comes from the API (ctx.extra["ai_review"]), already checked by the guardrails.
+    """
+
+    name = "ai-review"
+    REVIEW_FIELDS = ("failure_mode", "caller", "callee")
+
+    def check(self, action, ctx: SafetyContext, config: PlatformConfig, so_far) -> GuardResult:
+        if not _changes_config(action):
+            return GuardResult(self.name, ALLOW, "escalating to a human needs no AI review")
+        r = ctx.extra.get("ai_review")
+        if not r:
+            return GuardResult(self.name, ALLOW, "no AI review attached to this decision")
+        who = r.get("source", "model")
+        if r.get("status") == "rejected":
+            return GuardResult(self.name, HOLD, f"the AI answer was rejected by the {r.get('guardrail')} guardrail; "
+                                                "a person reviews the evidence before any change")
+        if r.get("status") == "unavailable":
+            return GuardResult(self.name, HOLD, "the AI was unavailable "
+                                                f"({'; '.join(r.get('problems', [])) or 'no answer'}); "
+                                                "a person reviews the evidence before any change")
+        by = f" (as corrected by {r['corrected_by']})" if r.get("corrected_by") else ""
+        intent, why = r.get("intent"), r.get("intent_reason", "")
+        if intent == "deliberate_mitigation":
+            return GuardResult(self.name, HOLD, f"the AI reads this change as a deliberate mitigation{by}: {why} "
+                                                "Undoing it could make things worse, so a person decides.")
+        review = [d for d in r.get("disagreements", []) if d.get("field") in self.REVIEW_FIELDS]
+        if review:
+            fields = ", ".join(f"{d['field']} (AI: {d['ai']}, rules: {d['rules']})" for d in review)
+            return GuardResult(self.name, HOLD, f"the AI and the rules disagree on {fields}; manual review")
+        label = {"mistake": "a mistake", "unclear": "unclear"}.get(intent, str(intent))
+        return GuardResult(self.name, ALLOW, f"the AI ({who}) reads this change as {label}{by} and agrees "
+                                             f"with the rules on the failure: {why}")
+
+
 class ApprovalGuard:
     name = "approval"
 
@@ -228,5 +269,6 @@ GUARDS = [
     BlastRadiusGuard(),
     PriorAttemptGuard(),
     AutonomyGuard(),
+    AiReviewGuard(),
     ApprovalGuard(),
 ]
