@@ -3,26 +3,32 @@
 Run from the repo root:
     python -m uvicorn app.api.main:app --reload --port 8000
 
-So far: service directory, objectives, scenario list and the R1 indicator per scenario.
+So far: service directory, objectives, scenario list, the R1 indicator per scenario, and the
+incident view (R2 cause with evidence, R4 plan, safety verdict per action), plus a lookup that
+opens any evidence record by id.
 
 Owner: Adil.
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, is_dataclass, replace
+from datetime import datetime
+from enum import Enum
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, Query
 
 from adapters.telemetry.fixture_loader import Scenario, load_index, load_scenario
+from adapters.telemetry.safety_inputs import decision_time, revision_for, safety_context
 from app.api import errors
 from app.settings import ROOT, load_config
-from core.analysis.api import burn_ladder, compute_sli, compute_sli_from_metrics
+from core.analysis.api import burn_ladder, compute_sli, compute_sli_from_metrics, rank_candidates
 from core.model.config import Objective, PlatformConfig
 from core.model.errors import DomainError, ErrorCode
 from core.model.incident import BurnResult, SliResult
+from core.safety.api import blocking_reason, plan_ladder, safety_chain
 
 Reading = Literal["corrected", "part1"]
 
@@ -160,3 +166,68 @@ def indicator(scenario_id: str, reading: Reading = ReadingParam,
               objective: float | None = ObjectiveParam) -> dict:
     """R1 for one scenario: indicator from both paths, exclusions, burn ladder, budget."""
     return _indicator(reading, scenario_id, objective)
+
+
+# ---------- incident view: R2 cause, R4 plan, safety verdicts ----------
+
+def _jsonable(obj: Any) -> Any:
+    """Dataclasses, enums and datetimes to plain JSON values."""
+    if is_dataclass(obj):
+        return _jsonable(asdict(obj))
+    if isinstance(obj, Enum):
+        return obj.value
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    if isinstance(obj, dict):
+        return {k: _jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(v) for v in obj]
+    return obj
+
+
+@lru_cache(maxsize=64)
+def _attribution(reading: Reading, scenario_id: str):
+    s = _scenario(reading, scenario_id)
+    return rank_candidates(s.metrics, s.logs, s.spans, s.revisions, CONFIG, decision_time(s), reading)
+
+
+@app.get("/scenarios/{scenario_id}/incident")
+def incident(scenario_id: str, reading: Reading = ReadingParam,
+             autonomy: int | None = Query(None, ge=0, le=3, description="Autonomy level L0-L3"),
+             approved_by: str | None = Query(None, min_length=1, max_length=64,
+                                             description="Named human approving every proposed action")) -> dict:
+    """R2 + R4: the attributed cause with its evidence, the recovery plan, and the safety-chain
+    verdict for each action. Approval here is a what-if: it is not stored yet."""
+    s = _scenario(reading, scenario_id)
+    ranked = _attribution(reading, scenario_id)
+    cause = ranked[0]
+    rev = revision_for(s, cause)
+    plan = plan_ladder(f"INC-{s.id}", cause, None, CONFIG)
+    ctx = safety_context(s, rev, CONFIG, autonomy, approved_by)
+    actions = []
+    for action in plan.actions:
+        verdict = safety_chain(action, ctx, CONFIG)
+        actions.append({**_jsonable(action), "decision": verdict.decision.value,
+                        "reason": blocking_reason(verdict), "guards": _jsonable(verdict.results)})
+    return {
+        "scenario": {"id": s.id, "title": s.title, "reading": reading},
+        "decision_time": ctx.now.isoformat(),
+        "autonomy": ctx.autonomy.value,
+        "approved_by": approved_by,
+        "attribution": _jsonable(cause),
+        "change": _jsonable(rev) if rev else None,
+        "other_candidates": len(ranked) - 1,
+        "plan": {"id": plan.id, "considered": plan.considered, "actions": actions},
+    }
+
+
+@app.get("/scenarios/{scenario_id}/records/{record_id}")
+def record(scenario_id: str, record_id: str, reading: Reading = ReadingParam) -> dict:
+    """Open one evidence record (metric series, log line, trace span or revision) by exact id."""
+    s = _scenario(reading, scenario_id)
+    for kind, items in (("metric", s.metrics), ("log", s.logs), ("span", s.spans), ("revision", s.revisions)):
+        for item in items:
+            if item.id == record_id:
+                return {"kind": kind, "record": _jsonable(item)}
+    raise DomainError(ErrorCode.NOT_FOUND, f"Record {record_id!r} was not found in scenario {scenario_id}.",
+                      "Use an id from the evidence list; ids are never matched approximately.")
