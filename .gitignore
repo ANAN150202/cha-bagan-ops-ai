@@ -225,3 +225,6 @@ __marimo__/
 # Node
 node_modules/
 ui/dist/
+
+# Local audit store (R5/R6)
+data/

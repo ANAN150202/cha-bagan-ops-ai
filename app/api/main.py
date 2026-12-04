@@ -5,7 +5,7 @@ Run from the repo root:
 
 So far: service directory, objectives, scenario list, the R1 indicator per scenario, and the
 incident view (R2 cause with evidence, R3 blast radius and severity, R4 plan, safety verdict per
-action), plus a lookup that opens any evidence record by id.
+action), a lookup that opens any evidence record by id, and the R5/R6 runs in incidents.py.
 
 Owner: Adil.
 """
@@ -35,6 +35,7 @@ Reading = Literal["corrected", "part1"]
 
 app = FastAPI(title="CHA-BAGAN OPS AI", version="0.1.0")
 errors.install(app)
+
 
 CONFIG = load_config()
 
@@ -246,3 +247,9 @@ def record(scenario_id: str, record_id: str, reading: Reading = ReadingParam) ->
                 return {"kind": kind, "record": _jsonable(item)}
     raise DomainError(ErrorCode.NOT_FOUND, f"Record {record_id!r} was not found in scenario {scenario_id}.",
                       "Use an id from the evidence list; ids are never matched approximately.")
+
+
+# R5 + R6 routes (imported last: they reuse the caches above)
+from app.api import incidents  # noqa: E402
+
+app.include_router(incidents.router)
