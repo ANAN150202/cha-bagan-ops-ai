@@ -257,8 +257,8 @@ the hold-only rule keep that variation safe.
 
 | Req | What we built | Where |
 |---|---|---|
-| R15 | A **bounded agent**, not a chatbot. Each step the planner (language model, rules, or fault replay) calls exactly one allowlisted, read-only tool: `list_changes`, `query_metrics`, `query_logs`, `get_trace`, `propose_attribution`, `propose_plan`, `ask_operator` (NEEDS_REVIEW, the run pauses for a person), `finish`. It never writes incident state. Every step is recorded as a trajectory (input digest, reasoning summary, tool, arguments, result, guardrail decision, duration, tokens) and can be replayed from the audit log after a restart. If the model is down, the run falls back to the rules planner and says so. | `agent/loop.py`, `agent/tools.py`, `agent/trajectory.py`, `adapters/reasoning/agent_planners.py` |
-| R16 | Guardrails as code, outside the model. **Input:** instruction-like text in logs, commit messages and span attributes is flagged as evidence and recorded, never followed. **Output:** the reply must parse and every cited id must exist. **Tool:** allowlisted tools and actions only, arguments checked against a schema. **Policy:** no reply can set autonomy or approval; the policy decision comes from code. **Budget:** per-incident limits on steps, tool calls, tokens and time; the same reply three times is a loop; any breach stops the agent and escalates with the trajectory. **Kill switch** drops every incident to L0. | `core/safety/agent_guardrails.py`, `core/safety/injection.py`, `agent/budget.py`, `app/api/agent.py` |
+| R15 | A **bounded agent**, not a chatbot. Each step the planner (language model, rules, or fault replay) calls exactly one allowlisted, read-only tool: `list_changes`, `query_metrics`, `query_logs`, `get_trace`, `propose_attribution`, `propose_plan`, `ask_operator` (NEEDS_REVIEW, the run pauses for a person), `finish`. It never writes incident state. Every step is recorded as a trajectory (input digest, reasoning summary, tool, arguments, result, guardrail decision, duration, tokens) and can be replayed from the audit log after a restart. If the model is down, the run falls back to the rules planner and says so. **Human checkpoints:** a person can take over a running agent at any step (it stops at once); a plan waiting for a decision escalates after the approval timeout (15 minutes, `config/platform.toml`) and never auto-approves; an escalated incident returns to planning when a person takes ownership. | `agent/loop.py`, `agent/tools.py`, `agent/trajectory.py`, `adapters/reasoning/agent_planners.py` |
+| R16 | Guardrails as code, outside the model. **Input:** instruction-like text in logs, commit messages and span attributes is flagged as evidence and recorded, never followed. **Output:** the reply must parse and every cited id must exist. **Tool:** allowlisted tools and actions only, arguments checked against a schema. **Policy:** no reply can set autonomy or approval; the policy decision comes from code. **Budget:** per-incident limits on steps, tool calls, tokens and time, and a platform-wide limit of executed actions per hour (20 by default; applied after the safety checks, escalating is never blocked); the same reply three times is a loop; any breach stops the agent and escalates with the trajectory. **Kill switch** drops every incident to L0. | `core/safety/agent_guardrails.py`, `core/safety/injection.py`, `agent/budget.py`, `app/api/agent.py` |
 | R12 | Verification records **cause removed** and **symptom resolved** (or **symptom persists**) as separate events after a hold period. In M the agent sees the revert already happened and errors continue, so it proposes a held load-shedding step instead of a second revert. | `core/lifecycle/service.py`, `adapters/telemetry/evidence.py` |
 | R14 | **Post-incident review** generated from the audit log. **Calibration:** attribution precision against the published answers, correct-abstention rate (P) and evidence-path validity. **Corrections reused:** a service owner's verdict on a change changes the plan in a later incident on the same object (tested). | `app/api/operator.py`, `adapters/reasoning/agent_planners.py` |
 | Detection | Recordings are replayed minute by minute; the platform decides whether to open an incident (Section 3: loading a fixture is not detecting it). | `app/api/operator.py` |
@@ -326,6 +326,8 @@ scripts/     command-line reports: r1_report.py, r2_report.py, r3_report.py, saf
 | GET | `/agent/runs/{id}` | The run and its trajectory |
 | POST | `/agent/runs/{id}/answer` | Answer the agent's NEEDS_REVIEW question |
 | POST | `/agent/runs/{id}/correction` | Confirm or correct the agent's attribution |
+| POST | `/agent/runs/{id}/takeover` | A person takes over a running agent; it stops at once |
+| POST | `/incidents/{id}/resume` | A person takes ownership of an escalated incident; back to planning |
 | GET | `/agent/runs/{id}/evidence/{record_id}` | One evidence record the agent read (for the hover preview) |
 | GET/POST | `/platform/controls` | Autonomy level, kill switch and agent settings |
 | GET | `/operator/telemetry` | Edge requests, error rate and p95 per minute (replayed), with the 1-hour burn |
@@ -347,12 +349,13 @@ Optional query parameter: `reading=corrected` (the default, Section 17 readings)
 python -m unittest discover -s tests -t . -v
 ```
 
-There are 131 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
+There are 135 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
 R1–R6, the safety chain, the AI guardrails (every organizer fault), the summary text, the
 agent (each guardrail layer, Q, R, P, M, the kill switch, correction reuse, trajectory
 replay), detection, R12, calibration, new incidents (upload checks, hidden answer key,
 grading, generated incidents, dashboard feeds), reset, surviving an API restart (two separate
-processes on one database) and the architecture rule. Each step also has
+processes on one database), the human checkpoints (approval timeout, hourly action budget, take over,
+take ownership) and the architecture rule. Each step also has
 a command-line report, for example `python scripts/r3_report.py`.
 
 ## Assumptions and known limits

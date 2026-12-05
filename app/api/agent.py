@@ -114,7 +114,8 @@ def _controls_view() -> dict:
     """Controls plus what the settings page shows about the agent. Never the key itself."""
     from agent.budget import Limits
     lim = Limits()
-    return {**controls(), "agent": {
+    from app.api.incidents import actions_last_hour
+    return {**controls(), "actions": actions_last_hour(), "agent": {
         "planner_default": _env("REASONING_ADAPTER") or "llm", "model": _env("LLM_MODEL"),
         "llm_configured": bool(_env("LLM_API_KEY")),
         "limits": {"steps": lim.max_steps, "tool_calls": lim.max_tool_calls, "tokens": lim.max_tokens,
@@ -373,6 +374,32 @@ def get_run(run_id: str) -> dict:
     return {"run_id": run_id, "status": "replayed from audit log", "steps": steps, "replayed": True,
             "stop_reason": last.note if last.event_type == EventType.AGENT_STOPPED else None,
             "flags": [e.data for e in events if e.event_type == EventType.INJECTION_FLAGGED], "controls": controls()}
+
+
+class TakeOverBody(BaseModel):
+    actor: str = Field(..., min_length=1, max_length=64)
+    role: str = Field("sre-on-call", max_length=40)
+    reason: str = Field("", max_length=300)
+
+
+@router.post("/agent/runs/{run_id}/takeover")
+def take_over(run_id: str, body: TakeOverBody) -> dict:
+    """Section 20 human checkpoint: a person takes over a running agent at any step. The agent stops at once
+    (a reply still on its way is discarded), and the incident is the person's from here."""
+    run = get_run_or_none(run_id)
+    if run is None:
+        raise DomainError(ErrorCode.NOT_FOUND, f"Agent run {run_id!r} was not found.", "Open the incident again.")
+    if run.status not in ("running", "needs_review"):
+        raise DomainError(ErrorCode.INVALID_TRANSITION, f"The agent is already {run.status}.",
+                          "Only a running or waiting agent can be taken over.")
+    step = len(run.steps)
+    reason = f"{body.actor} ({body.role}) took over at step {step}: the agent stopped and a person owns the incident" \
+             + (f" ({body.reason})" if body.reason else "")
+    with _LOCK:
+        run._stop("escalated", reason)
+    _append(run.incident, EventType.OWNERSHIP_TAKEN, body.actor, reason,
+            {"run_id": run_id, "step": step, "role": body.role, "reason": body.reason})
+    return run_state(run)
 
 
 @router.get("/agent/runs/{run_id}/evidence/{record_id}")

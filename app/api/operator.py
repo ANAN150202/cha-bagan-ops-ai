@@ -76,6 +76,66 @@ def _save_ops(rec: dict) -> None:
     _store().save_console(rec["id"], "ops", rec)
 
 
+_LAST_SWEEP = 0.0
+
+
+def _timeout_minutes() -> int:
+    return agent_api._config().safety.approval_timeout_minutes
+
+
+def _advanced_deadline(rec: dict) -> datetime | None:
+    """An advanced incident waits for a person once the agent has a plan and nobody has decided."""
+    run = agent_api.get_run_or_none(_LINKS.get(rec["id"], ""))
+    if rec.get("status") != "INVESTIGATING" or run is None or not run.plan or run.status != "finished":
+        return None
+    times = [e.timestamp for e in _store().history(rec["id"])] + \
+            [e.timestamp for e in _store().history(f"AGENT-{run.run_id}")]
+    last = max(times, default=datetime.fromisoformat(rec["opened_at"]))
+    return last + timedelta(minutes=_timeout_minutes())
+
+
+def _deadline(incident_id: str) -> datetime | None:
+    with _LOCK:
+        rec = _OPS.get(incident_id)
+    if rec is not None:
+        return _advanced_deadline(rec)
+    from app.api.incidents import SERVICE
+    try:
+        return SERVICE.approval_deadline(incident_id, _timeout_minutes())
+    except DomainError:
+        return None
+
+
+def _expire_approvals(force: bool = False) -> None:
+    """Section 20: an approval request that times out escalates to a person; it never auto-approves.
+    Checked whenever the console is read (the UI polls every few seconds), at most every 5 seconds."""
+    global _LAST_SWEEP
+    if not force and time.time() - _LAST_SWEEP < 5:
+        return
+    _LAST_SWEEP = time.time()
+    from app.api import incidents
+    minutes = _timeout_minutes()
+    with _LOCK:
+        linked, ops = list(_LINKS), list(_OPS.values())
+    for inc in linked:
+        if inc in _OPS:
+            continue
+        with incidents._LOCK:
+            try:
+                incidents.SERVICE.expire_approval(inc, minutes)
+            except DomainError:
+                pass
+    now = incidents.SERVICE.clock()  # one clock for every timeout (the Clock port)
+    for rec in ops:
+        deadline = _advanced_deadline(rec)
+        if deadline is not None and now >= deadline:
+            rec["status"] = "ESCALATED"
+            agent_api._append(rec["id"], EventType.INCIDENT_ESCALATED, "platform",
+                              f"no decision within {minutes} minutes: the approval timed out and was escalated to a "
+                              f"person; nothing was approved automatically", {"reason": "approval_timeout"})
+            _save_ops(rec)
+
+
 def _ensure_restored() -> None:
     """After a restart, rebuild the inbox, the agent runs and the replay cards from the database
     (incidents, budgets and history survive refresh and restart, Section 15)."""
@@ -275,6 +335,7 @@ def _handling(status: str, run) -> str:
 @router.get("/operator/inbox")
 def inbox() -> list[dict]:
     _ensure_restored()
+    _expire_approvals()
     from app.api.incidents import STORE
     items = []
     for rec in STORE.list_records():
@@ -308,6 +369,9 @@ def _item(rec: dict, kind: str) -> dict:
 @router.get("/operator/incidents/{incident_id}")
 def incident(incident_id: str) -> dict:
     _ensure_restored()
+    _expire_approvals()
+    deadline = _deadline(incident_id)
+    approval = {"timeout_minutes": _timeout_minutes(), "deadline": deadline.isoformat()} if deadline else None
     run = agent_api.get_run_or_none(_LINKS.get(incident_id, ""))
     with _LOCK:
         ops = _OPS.get(incident_id)
@@ -316,13 +380,13 @@ def incident(incident_id: str) -> dict:
         events = [{"type": e.event_type.value, "actor": e.actor, "at": e.timestamp.isoformat(), "note": e.note}
                   for e in STORE.history(incident_id)]
         return {"kind": "advanced", "incident": {**ops, "status": _item(ops, "advanced")["status"]},
-                "history": events, "agent": agent_api.run_state(run) if run else None}
+                "history": events, "agent": agent_api.run_state(run) if run else None, "approval": approval}
     from app.api.incidents import SERVICE, _case, _plan
     state = SERVICE.state(incident_id)
     case = _case(incident_id)
     return {"kind": "baseline", "incident": state, "history": state["history"], "plan": _plan(case),
             "before_rate": case.before_rate, "burn": case.burn, "budget_consumed": case.budget_consumed,
-            "agent": agent_api.run_state(run) if run else None}
+            "agent": agent_api.run_state(run) if run else None, "approval": approval}
 
 
 class Decision(BaseModel):
@@ -363,6 +427,12 @@ def decide(incident_id: str, body: Decision) -> dict:
                           f"{body.actor} ({body.role}) rejected {plan['action']} on {plan['target']}"
                           + (f": {body.note}" if body.note else ""), {"plan": plan})
     else:
+        from app.api.incidents import hourly_allowance
+        limit = hourly_allowance(plan["action"]) if plan["action"] != "escalate" else None
+        if limit:
+            agent_api._append(incident_id, EventType.ACTION_REFUSED, "platform", limit,
+                              {"plan": plan, "guard": "hourly-action-budget"})
+            raise DomainError(ErrorCode.INVALID_TRANSITION, "The hourly action budget is used up.", limit)
         decision, why = policy_decision(plan["action"], agent_api.controls()["autonomy"] or 2, agent_api.kill_on())
         if decision == "observe":
             raise DomainError(ErrorCode.SAFETY_REFUSED if hasattr(ErrorCode, "SAFETY_REFUSED") else ErrorCode.INVALID_TRANSITION,

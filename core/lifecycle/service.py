@@ -14,7 +14,7 @@ Owner: Adil.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from core.analysis.verify import check
@@ -152,8 +152,50 @@ class IncidentService:
 
     # ---------- execute ----------
 
+    # ---------- waiting for a person: timeout and resume ----------
+
+    WAITING = (Status.PLANNING.value, Status.AWAITING_APPROVAL.value)
+
+    def approval_deadline(self, incident_id: str, timeout_minutes: int) -> datetime | None:
+        """When an incident waiting for a decision escalates if nobody acts: the last recorded activity
+        plus the timeout. None when it is not waiting for a decision."""
+        rec = self._get(incident_id)
+        if rec["status"] not in self.WAITING:
+            return None
+        events = self.store.history(incident_id)
+        last = max((e.timestamp for e in events), default=datetime.fromisoformat(rec["opened_at"]))
+        return last + timedelta(minutes=timeout_minutes)
+
+    def expire_approval(self, incident_id: str, timeout_minutes: int) -> bool:
+        """Section 20: an approval request that times out escalates; it never auto-approves."""
+        deadline = self.approval_deadline(incident_id, timeout_minutes)
+        if deadline is None or self.clock() < deadline:
+            return False
+        rec = self._get(incident_id)
+        self._move(rec, Status.ESCALATED)
+        self._event(rec, E.INCIDENT_ESCALATED, "platform",
+                    f"no decision within {timeout_minutes} minutes: the approval timed out and was escalated to a "
+                    f"person; nothing was approved automatically", reason="approval_timeout")
+        self.store.save_record(rec)
+        return True
+
+    def resume(self, incident_id: str, actor: str, note: str = "") -> dict:
+        """A person takes ownership of an escalated incident: back to PLANNING, escalation reason preserved."""
+        rec = self._get(incident_id)
+        if rec["status"] != Status.ESCALATED.value:
+            raise DomainError(ErrorCode.INVALID_TRANSITION, f"Incident {incident_id} is {rec['status']}, not ESCALATED.",
+                              "Only an escalated incident can be taken over and resumed.")
+        why = next((e.note for e in reversed(self.store.history(incident_id))
+                    if e.event_type == E.INCIDENT_ESCALATED), "")
+        self._move(rec, Status.PLANNING)
+        self._event(rec, E.OWNERSHIP_TAKEN, actor, f"{actor} took ownership and resumed planning"
+                    + (f": {note}" if note else ""), escalation_reason=why)
+        self.store.save_record(rec)
+        return self.state(incident_id)
+
     def execute(self, case: Case, incident_id: str, action_id: str, actor: str,
-                approved_by: str | None = None, idempotency_key: str | None = None) -> dict:
+                approved_by: str | None = None, idempotency_key: str | None = None,
+                allowance: Callable[[str], str | None] | None = None) -> dict:
         rec = self._get(incident_id)
         action = self._action(case, action_id)
         key = idempotency_key or f"{incident_id}:{action.params.get('idempotency_key', action.id)}"
@@ -206,6 +248,14 @@ class IncidentService:
                             evidence_bundle={"evidence": evidence, "severity": rec["severity"]})
             self.store.save_record(rec)
             return {"result": "executed", "outcome": outcome, "incident": self.state(incident_id)}
+
+        # the hourly action budget (Section 20) applies only to an action that passed every guard and would
+        # now change something; a safety refusal above always names its own guard, and escalating is never blocked
+        limit = allowance(action.action) if allowance else None
+        if limit:
+            self._event(rec, E.ACTION_REFUSED, "platform", limit, action=action.id, guard="hourly-action-budget")
+            self.store.save_record(rec)
+            return {"result": "refused", "reason": limit, "incident": self.state(incident_id)}
 
         self._move(rec, Status.EXECUTING)
         outcome = case.cluster.apply(action, key)

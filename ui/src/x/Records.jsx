@@ -376,6 +376,25 @@ export function Settings() {
                 <dd>{agent?.limits.identical_replies} (a third is a loop)</dd>
               </dl>
             </div>
+            <div className="x-setrow">
+              <div>
+                <b>Executed actions per hour</b>
+                <div className="x-mut">Across every incident. When the hour's budget is used up, further fixes are refused and recorded; escalating to a person is never blocked.</div>
+              </div>
+              <span className={`x-b ${controls.actions && controls.actions.last_hour >= controls.actions.limit ? "x-rd" : "x-gr"}`}>
+                {controls.actions ? `${controls.actions.last_hour} of ${controls.actions.limit} used` : "…"}
+              </span>
+            </div>
+            <div className="x-setrow">
+              <div>
+                <b>Human checkpoints</b>
+                <div className="x-mut">
+                  A plan waiting for a decision escalates to a person after the approval timeout, never auto-approves. Any running agent can be taken over from its trail (Take over); an escalated incident
+                  returns to planning when a person takes ownership.
+                </div>
+              </div>
+              <span className="x-b x-gr">enforced</span>
+            </div>
           </>
         )}
         {tab === "roles" && (

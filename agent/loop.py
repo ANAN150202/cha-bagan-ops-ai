@@ -138,6 +138,8 @@ class AgentRun:
     def _one_step(self) -> None:
         started = time.monotonic()
         reply = self.planner.next(self.brief(), self.history)
+        if self.status != "running":  # a person took over, or the kill switch stopped it, while the model was thinking
+            return
         if reply.get("unavailable"):
             if self.planner is self.fallback:
                 self._stop("escalated", f"no planner available: {reply.get('error')}")

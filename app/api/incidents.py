@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import threading
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Query
@@ -149,7 +149,34 @@ def execute(incident_id: str, action_id: str, body: ActBody) -> dict:
     """Run one plan action through the safety chain and, if allowed, apply it once."""
     with _LOCK:
         return SERVICE.execute(_case(incident_id), incident_id, action_id, body.actor, body.approved_by,
-                               body.idempotency_key)
+                               body.idempotency_key, allowance=hourly_allowance)
+
+
+def actions_last_hour() -> dict:
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    return {"last_hour": STORE.count_since("action_executed", since), "limit": CONFIG.agent_budget.max_actions_per_hour}
+
+
+def hourly_allowance(action: str) -> str | None:
+    """None while the hourly action budget has room, otherwise why the action is refused."""
+    a = actions_last_hour()
+    if a["last_hour"] < a["limit"]:
+        return None
+    return (f"hourly action budget used up: {a['last_hour']} of {a['limit']} actions executed in the last hour; "
+            f"{action} is refused until the hour rolls over (limit in config/platform.toml, max_actions_per_hour)")
+
+
+class ResumeBody(BaseModel):
+    actor: str = Field(..., min_length=1, max_length=64)
+    role: str = Field("sre-on-call", max_length=40)
+    note: str = Field("", max_length=300)
+
+
+@router.post("/incidents/{incident_id}/resume")
+def resume(incident_id: str, body: ResumeBody) -> dict:
+    """A person takes ownership of an escalated incident; it returns to planning (Section 9)."""
+    with _LOCK:
+        return SERVICE.resume(incident_id, f"{body.actor}", body.note or f"as {body.role}")
 
 
 @router.post("/incidents/{incident_id}/verification")

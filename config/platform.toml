@@ -71,7 +71,7 @@ max_steps = 12
 max_tool_calls = 30
 max_tokens = 40000
 max_seconds = 120
-max_actions_per_hour = 5
+max_actions_per_hour = 20          # across every incident; stops a runaway loop, escalating is never blocked
 
 # Service directory (Section 3). Only these eight are modelled.
 [[services]]

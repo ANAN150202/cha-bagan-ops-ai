@@ -327,6 +327,23 @@ export function Plan({ data, item, id, compact }) {
         </>
       )}
       {kill && <div className="x-msg rd">Kill switch is on: nothing runs until a person releases it.</div>}
+      {data.approval && !kill && <Countdown deadline={data.approval.deadline} minutes={data.approval.timeout_minutes} />}
+      {status === "ESCALATED" && (
+        <div className="x-msg am" style={{ display: "grid", gap: 8 }}>
+          <span>Escalated: automatic handling stopped and a person owns this incident. Taking ownership returns it to planning; the escalation reason stays in the history.</span>
+          {operator && data.kind === "baseline" && (
+            <div>
+              <button
+                className="x-btn pri sm"
+                disabled={busy}
+                onClick={() => act(() => api.resume(id, { actor, role: ROLES[role] }), () => `${actor} took ownership: back to planning`)}
+              >
+                <Icon n="user" s={13} /> Take ownership
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {operator && data.kind === "baseline" && first && (
         <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
@@ -334,7 +351,7 @@ export function Plan({ data, item, id, compact }) {
             Fix through the safety chain: <b>{human(first.action)}</b> <span className="x-mono">{first.target}</span>
           </div>
           <div className="x-row-gap">
-            {!["VERIFYING", "RESOLVED"].includes(status) && (
+            {!["VERIFYING", "RESOLVED", "ESCALATED"].includes(status) && (
               <button
                 className="x-btn pri"
                 disabled={busy || kill}
@@ -439,9 +456,38 @@ function OwnerCheck({ run }) {
 }
 
 // ---------- agent trajectory ----------
+function Countdown({ deadline, minutes }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(0, new Date(deadline).getTime() - now);
+  const mm = Math.floor(left / 60000);
+  const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
+  return (
+    <p className="x-sm x-am" style={{ marginTop: 8 }} title={`Approval timeout: ${minutes} minutes, set in config/platform.toml`}>
+      <Icon n="clock" s={12} /> Waiting for a person: escalates in {mm}:{ss} if nobody decides. It never approves on its own.
+    </p>
+  );
+}
+
 export function Trail({ run, flagged = [] }) {
-  const { actor, toast } = useApp();
+  const { actor, role, toast, confirm } = useApp();
   const [answer, setAnswer] = useState("");
+  const canTakeOver = ["running", "needs_review"].includes(run.status) && (role === "sre" || role === "platform");
+  const takeOver = () =>
+    confirm({
+      title: "Take over from the agent?",
+      body: `The agent stops at step ${(run.steps || []).length} and you own the incident (${actor}, ${ROLES[role]}). Recorded in the audit log.`,
+      ok: "Take over",
+      danger: true,
+      onOk: () =>
+        api
+          .takeOver(run.run_id, { actor, role: ROLES[role] })
+          .then(() => toast(`${actor} took over: the agent stopped`, "am"))
+          .catch((e) => toast(e.message, "rd")),
+    });
   const u = run.usage || {};
   const lim = u.limits || {};
   return (
@@ -457,8 +503,15 @@ export function Trail({ run, flagged = [] }) {
             </span>
           )}
         </span>
-        <span className="x-mut x-sm" title="Budget guardrail: the run stops and escalates when any limit is used up">
-          {u.steps}/{lim.steps} steps · {u.tool_calls} tools · {(u.tokens || 0).toLocaleString()} tokens · {u.seconds}s
+        <span className="x-row-gap">
+          <span className="x-mut x-sm" title="Budget guardrail: the run stops and escalates when any limit is used up">
+            {u.steps}/{lim.steps} steps · {u.tool_calls} tools · {(u.tokens || 0).toLocaleString()} tokens · {u.seconds}s
+          </span>
+          {canTakeOver && (
+            <button className="x-btn sm dng" onClick={takeOver} title="Stop the agent now and handle the incident yourself">
+              <Icon n="user" s={12} /> Take over
+            </button>
+          )}
         </span>
       </h2>
       {run.degraded && <div className="x-msg am" style={{ marginTop: 0, marginBottom: 10 }}>{run.degraded}</div>}

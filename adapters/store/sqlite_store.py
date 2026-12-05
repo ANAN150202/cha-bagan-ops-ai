@@ -100,6 +100,12 @@ class SqliteStore:
         return [HistoryEvent(r[0], r[1], EventType(r[2]), r[3], datetime.fromisoformat(r[4]), r[5], json.loads(r[6]))
                 for r in rows]
 
+    def count_since(self, event_type: str, since: datetime) -> int:
+        """How many events of one type were written since a moment (the hourly action budget)."""
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM events WHERE event_type = ? AND timestamp >= ?",
+                                    (event_type, since.isoformat())).fetchone()[0]
+
     # ---------- incident records ----------
 
     def save_record(self, record: dict[str, Any]) -> None:

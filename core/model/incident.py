@@ -65,6 +65,7 @@ class EventType(str, Enum):
     SYMPTOM_RESOLVED = "symptom_resolved"  # R12: the indicator is back inside objective after the hold period
     SYMPTOM_PERSISTS = "symptom_persists"  # R12: cause removed, symptom still present
     DATA_ARCHIVED = "data_archived"  # a person archived the audit log and started a new one (reset)
+    OWNERSHIP_TAKEN = "ownership_taken"  # a person took over a running agent or resumed an escalated incident
 
 
 class LadderLevel(IntEnum):
