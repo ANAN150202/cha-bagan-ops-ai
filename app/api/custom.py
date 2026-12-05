@@ -259,7 +259,15 @@ def grade(scenario_id: str) -> dict:
     out["engine"]["passed"] = all(c["ok"] for c in out["engine"]["checks"])
     if not done:
         out["agent"] = None
-        out["reason"] = "No finished agent run yet: replay the incident first."
+        busy = [r for r in runs if r.status == "running"]
+        if busy:
+            r = max(busy, key=lambda x: x.started_at)
+            steps = len(getattr(r, "steps", []) or [])
+            out["running"] = True
+            out["reason"] = (f"The agent is still investigating (step {steps}). It is graded when it finishes; "
+                             "with the language model this can take a minute or two.")
+        else:
+            out["reason"] = "No agent run yet: replay the incident first."
         return out
     r = max(done, key=lambda x: x.started_at)
     a = r.attribution or {}

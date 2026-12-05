@@ -236,7 +236,7 @@ function CustomCard({ m, watch }) {
           ))}
         </div>
       )}
-      {grade && !agent && grade.graded && live && <p className="x-mut x-sm">{grade.reason || "Waiting for the agent to finish…"}</p>}
+      {grade && !agent && grade.graded && live && <p className={`x-sm ${grade.running ? "x-ac" : "x-mut"}`}>{grade.reason || "Waiting for the agent to finish…"}</p>}
     </div>
   );
 }
