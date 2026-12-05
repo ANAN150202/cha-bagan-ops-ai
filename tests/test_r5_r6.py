@@ -35,6 +35,10 @@ class R5R6Test(unittest.TestCase):
         self.assertEqual(ev["data"]["approved_by"], "arafat")
         s = I.verify(iid, I.ActBody(actor="arafat"))
         self.assertTrue(s["verification"]["symptom_resolved"])
+        resolved = [e for e in s["history"] if e["event_type"] == "symptom_resolved"][-1]
+        self.assertFalse(resolved["data"]["hold_observed"])  # one simulated reading, never a claimed hold
+        self.assertEqual(resolved["data"]["samples"], 1)
+        self.assertIn("not observed", resolved["note"])
         s = I.close(iid, I.CloseBody(actor="arafat"))
         self.assertEqual(s["status"], "RESOLVED")
         self.assertAlmostEqual(s["closed"]["budget_consumed"], 0.0164, places=3)
@@ -90,6 +94,14 @@ class R5R6Test(unittest.TestCase):
         iid, _ = self.run_for("E")
         self.assertEqual(I.get_incident(iid)["status"], "NEEDS_REVIEW")
         self.assertIn("cause_declined", events(iid))
+
+class ObjectiveConsistency(unittest.TestCase):
+    def test_severity_follows_the_chosen_objective(self):
+        for objective in (None, 0.99):
+            ind = main._indicator("corrected", "C", objective)
+            inc = main.incident("C", "corrected", None, None, None, None, objective)
+            self.assertEqual(inc["objective"], ind["objective"])
+            self.assertEqual(inc["severity"] == "SEV-1", ind["page"], objective)
 
 
 if __name__ == "__main__":

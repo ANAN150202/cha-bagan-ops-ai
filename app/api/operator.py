@@ -433,7 +433,10 @@ def decide(incident_id: str, body: Decision) -> dict:
             agent_api._append(incident_id, EventType.ACTION_REFUSED, "platform", limit,
                               {"plan": plan, "guard": "hourly-action-budget"})
             raise DomainError(ErrorCode.INVALID_TRANSITION, "The hourly action budget is used up.", limit)
-        decision, why = policy_decision(plan["action"], agent_api.controls()["autonomy"] or 2, agent_api.kill_on())
+        level = agent_api.controls()["autonomy"]
+        if level is None:  # only when unset; an explicit L0 must stay L0 (observe only)
+            level = agent_api._config().safety.default_autonomy
+        decision, why = policy_decision(plan["action"], int(level), agent_api.kill_on())
         if decision == "observe":
             raise DomainError(ErrorCode.SAFETY_REFUSED if hasattr(ErrorCode, "SAFETY_REFUSED") else ErrorCode.INVALID_TRANSITION,
                               f"Nothing can run: {why}.", "Release the kill switch or raise the autonomy level first.")

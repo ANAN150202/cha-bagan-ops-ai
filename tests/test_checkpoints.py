@@ -104,6 +104,23 @@ class HourlyActionBudget(unittest.TestCase):
             incidents.CONFIG = real
 
 
+class ObserveOnly(unittest.TestCase):
+    def test_explicit_l0_refuses_an_approved_advanced_action(self):
+        w, run = replay("O")
+        inc = w["incident"]
+        self.assertTrue(run.plan)
+        default = agent._config().safety.default_autonomy
+        agent.set_controls(agent.ControlsBody(actor="tester", autonomy=0, reason="observe only"))
+        try:
+            with self.assertRaises(DomainError) as e:
+                operator.decide(inc, operator.Decision(actor="tester", decision="approve"))
+            self.assertIn("L0", e.exception.message)
+            item = next(i for i in operator.inbox() if i["id"] == inc)
+            self.assertNotEqual(item["status"], "ACTION_RECORDED")
+        finally:
+            agent.set_controls(agent.ControlsBody(actor="tester", autonomy=default, reason="test cleanup"))
+
+
 class TakeOver(unittest.TestCase):
     def test_a_person_stops_a_running_agent(self):
         run = agent.start_agent("A", "rules", step_delay=0.4, incident="INC-TAKEOVER")

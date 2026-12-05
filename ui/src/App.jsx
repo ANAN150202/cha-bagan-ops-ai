@@ -127,7 +127,7 @@ export default function App() {
             </button>
           </div>
           {view === "indicator" && data && <Indicator data={data} loading={loading} />}
-          {view === "incident" && <Incident scenarioId={selected} reading={reading} />}
+          {view === "incident" && <Incident scenarioId={selected} reading={reading} objective={objective} />}
           {view === "run" && <Run scenarioId={selected} reading={reading} />}
         </main>
       </div>

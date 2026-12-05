@@ -35,7 +35,7 @@ from core.safety.api import blocking_reason, safety_chain
 from core.safety.guards import SafetyContext
 
 E = EventType
-HOLD_PERIOD_MINUTES = 10  # R12: how long the indicator must stay inside objective before it counts as resolved
+HOLD_PERIOD_MINUTES = 10  # R12: the hold a live evaluator would wait; the simulated cluster cannot observe it
 
 
 @dataclass
@@ -284,21 +284,24 @@ class IncidentService:
         v = check(case.before_rate, after, case.objective, removed, why)
         rec["verification"] = {**asdict(v), "before_rate": case.before_rate, "after_rate": after}
         self._event(rec, E.RECOVERY_VERIFIED, actor, v.note, **rec["verification"])
-        # R12: the two results are recorded separately, read by the same evaluator after a hold period
+        # R12: the two results are recorded separately. The cluster stand-in gives one after-fix reading,
+        # so the configured hold is not observed; the events say so instead of claiming sustained recovery.
         hold = HOLD_PERIOD_MINUTES
+        basis = (f"one simulated after-fix reading; the {hold}-minute hold is configured but not observed, "
+                 "so sustained recovery is not proven here")
         self._event(rec, E.CAUSE_REMOVED if v.cause_removed else E.ACTION_REFUSED, "platform",
                     ("cause removed: " if v.cause_removed else "cause NOT removed: ") + why,
                     cause_removed=v.cause_removed)
         if v.symptom_resolved:
             self._event(rec, E.SYMPTOM_RESOLVED, "platform",
-                        f"symptom resolved: user-visible error rate {after:.2%} stayed inside objective over the "
-                        f"{hold}-minute hold period", symptom_resolved=True, hold_minutes=hold)
+                        f"symptom resolved: user-visible error rate {after:.2%} is inside objective ({basis})",
+                        symptom_resolved=True, hold_minutes=hold, hold_observed=False, samples=1)
         else:
             self._event(rec, E.SYMPTOM_PERSISTS, "platform",
                         f"{'cause removed, ' if v.cause_removed else ''}symptom persists: user-visible error rate "
-                        f"{after:.2%} after the {hold}-minute hold period" +
+                        f"{after:.2%} in the simulated after-fix reading" +
                         ("; holding instead of retrying the same fix (possible metastable state)" if v.cause_removed else ""),
-                        symptom_resolved=False, hold_minutes=hold)
+                        symptom_resolved=False, hold_minutes=hold, hold_observed=False, samples=1)
         if not (v.symptom_resolved and v.cause_removed):
             rec["failed_attempts"].append(rec.get("last_action") or {})
             self._move(rec, Status.PLANNING)

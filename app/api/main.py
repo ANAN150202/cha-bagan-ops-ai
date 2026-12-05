@@ -198,10 +198,13 @@ def _attribution(reading: Reading, scenario_id: str):
 
 
 @lru_cache(maxsize=64)
-def _impact(reading: Reading, scenario_id: str):
+def _impact(reading: Reading, scenario_id: str, objective: float | None = None):
+    """Blast radius and severity. Severity uses the same objective as the indicator, so changing the
+    objective in the lab cannot make the indicator and the severity disagree."""
     s = _scenario(reading, scenario_id)
-    radius = blast_radius(s.requests, s.metrics, s.logs, s.spans, s.context, s.window, CONFIG, reading)
-    burn = burn_ladder(s.requests, CONFIG.edge_service, s.window, CONFIG)
+    cfg = _config(objective)
+    radius = blast_radius(s.requests, s.metrics, s.logs, s.spans, s.context, s.window, cfg, reading)
+    burn = burn_ladder(s.requests, cfg.edge_service, s.window, cfg)
     level, reason = severity(burn, radius, _attribution(reading, scenario_id)[0])
     return radius, level, reason
 
@@ -212,7 +215,8 @@ def incident(scenario_id: str, reading: Reading = ReadingParam,
              approved_by: str | None = Query(None, min_length=1, max_length=64,
                                              description="Named human approving every proposed action"),
              ai_adapter: Literal["llm", "rules", "fault"] | None = Query(None, description="AI source override"),
-             ai_fault: str | None = Query(None, max_length=16, description="Fault id for the fault adapter")) -> dict:
+             ai_fault: str | None = Query(None, max_length=16, description="Fault id for the fault adapter"),
+             objective: float | None = ObjectiveParam) -> dict:
     """R2 + R3 + R4: the attributed cause with its evidence, the blast radius and severity, the
     recovery plan, and the safety-chain verdict for each action. Approval here is a what-if: it is
     not stored yet."""
@@ -220,7 +224,7 @@ def incident(scenario_id: str, reading: Reading = ReadingParam,
     ranked = _attribution(reading, scenario_id)
     cause = ranked[0]
     rev = revision_for(s, cause)
-    radius, level, reason = _impact(reading, scenario_id)
+    radius, level, reason = _impact(reading, scenario_id, objective)
     plan = plan_ladder(f"INC-{s.id}", cause, radius, CONFIG)
     from app.api.ai import review
     ai_review = review(reading, scenario_id, ai_adapter, ai_fault)
@@ -236,6 +240,7 @@ def incident(scenario_id: str, reading: Reading = ReadingParam,
         "decision_time": ctx.now.isoformat(),
         "autonomy": ctx.autonomy.value,
         "approved_by": approved_by,
+        "objective": _config(objective).default_objective.objective,
         "severity": level.value,
         "severity_reason": reason,
         "blast_radius": _jsonable(radius),

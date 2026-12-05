@@ -168,6 +168,9 @@ history include `tests/test_r5_r6.py` and `tests/test_checkpoints.py`.
   healthy stretch of recording I mapped onto the wall clock and labelled "Replayed telemetry".
 - **The mesh and the cluster.** After-fix numbers on A–H come from replaying the window with the
   attributed mechanism removed. For I–Q an approved action is recorded, not applied.
+- **Verification (R12).** After a fix, the simulated cluster gives one after-fix reading. The
+  10-minute hold is configured but not observed, and the `symptom_resolved` event says so
+  (`hold_observed: false`, `samples: 1`). Sustained recovery is not proven.
 - **Git and Argo CD.** Reverts and rollbacks are recorded as audit events; no pull request is opened.
 
 ## Proposed (not built)

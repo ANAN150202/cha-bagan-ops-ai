@@ -2,3 +2,8 @@
 # The core uses only the standard library; these are for the API.
 fastapi==0.165.1
 uvicorn==0.55.0
+# Pulled in by fastapi; pinned to the versions the tests ran on. A newer opentelemetry-api
+# (1.46.0) made /health fail with a logging error on a teammate's machine.
+opentelemetry-api==1.45.3
+starlette==1.10.0
+pydantic==2.14.4

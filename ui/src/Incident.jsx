@@ -14,7 +14,7 @@ const LEVELS = ["retry with backoff", "refresh", "circuit-break", "fall back", "
 
 const time = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) + " UTC" : "not recorded");
 
-export default function Incident({ scenarioId, reading }) {
+export default function Incident({ scenarioId, reading, objective }) {
   const [autonomy, setAutonomy] = useState("");
   const [approved, setApproved] = useState(false);
   const [data, setData] = useState(null);
@@ -30,10 +30,10 @@ export default function Incident({ scenarioId, reading }) {
     setError(null);
     setOpened(null);
     api
-      .incident(scenarioId, reading, autonomy, approved ? "sre-demo" : undefined, aiAdapter, aiFault)
+      .incident(scenarioId, reading, autonomy, approved ? "sre-demo" : undefined, aiAdapter, aiFault, objective)
       .then(setData)
       .catch(setError);
-  }, [scenarioId, reading, autonomy, approved, aiSource, aiVersion]);
+  }, [scenarioId, reading, autonomy, approved, aiSource, aiVersion, objective]);
 
   const openRecord = (ref) =>
     api.record(scenarioId, ref, reading).then(setOpened).catch(setError);
