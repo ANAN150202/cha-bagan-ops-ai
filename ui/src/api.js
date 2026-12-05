@@ -49,6 +49,7 @@ export const api = {
   agentCorrect: (runId, body) => post(`/agent/runs/${runId}/correction`, body),
   controls: () => get("/platform/controls"),
   setControls: (body) => post("/platform/controls", body),
+  resetData: (body) => post("/platform/reset", body),
   evidence: (runId, recordId) => get(`/agent/runs/${runId}/evidence/${encodeURIComponent(recordId)}`),
   // dashboard
   telemetry: (minutes) => get("/operator/telemetry", { minutes }),

@@ -249,6 +249,74 @@ def start_agent(scenario_id: str, planner: str | None = None, step_delay: float 
     return run
 
 
+def _recorder(entity: str):
+    def record(step: Step) -> None:
+        kind = EventType.AGENT_STOPPED if step.kind == "stopped" else EventType.AGENT_STEP
+        _append(entity, kind, f"agent:{step.planner}", step.summary() + (f": {step.note}" if step.note else ""),
+                {**step.as_dict(), "result": _trim(step.result)})
+        if step.flags:
+            for f in step.flags:
+                _append(entity, EventType.INJECTION_FLAGGED, "guardrail:input",
+                        f"suspected prompt injection in {f['record_id']} ({f['where']}): flagged as evidence, not followed",
+                        f)
+    return record
+
+
+def restore_run(run_id: str, scenario_id: str, planner_name: str, incident: str, end: int | None = None,
+                started_at: str | None = None) -> AgentRun | None:
+    """Event sourcing: rebuild an agent run after an API restart from the steps in the audit log, so the
+    console shows the same attribution, plan and question as before. A run the restart cut off is
+    escalated to a person (recorded), never silently resumed."""
+    from dataclasses import fields
+    events = [e for e in _store().history(f"AGENT-{run_id}")
+              if e.event_type in (EventType.AGENT_STEP, EventType.AGENT_STOPPED)]
+    if not events:
+        return None
+    try:
+        view = view_for(scenario_id, end)
+    except Exception:  # the scenario file is gone (archived upload): the trail stays in the audit log
+        return None
+    entity = f"AGENT-{run_id}"
+    run = AgentRun(run_id, incident, view, _planner(planner_name, view), RulesPlanner(view), _recorder(entity),
+                   lambda: controls()["autonomy"], kill_on, corrections=_corrections())
+    run.scenario_id, run.planner_name, run.started_at = scenario_id, planner_name, started_at
+    names = {f.name for f in fields(Step)}
+    for e in events:
+        step = Step(**{k: e.data.get(k) for k in names if k in e.data})
+        run.steps.append(step)
+        accepted = (step.guardrail or {}).get("decision") == "accepted"
+        result = step.result if isinstance(step.result, dict) else {}
+        if step.kind in ("tool", "question", "finished", "rejected"):
+            run.usage.steps += 1
+            run.usage.tokens += int(step.tokens or 0)
+        if step.kind == "tool":
+            run.usage.tool_calls += 1
+        if step.kind == "rejected":
+            run.history.append({"rejected": (step.guardrail or {}).get("problems"), "layer": (step.guardrail or {}).get("layer")})
+        elif step.kind == "answer":
+            run.history.append({"operator_answer": (result or {}).get("answer"), "by": step.thought.split(" answered")[0]})
+            run.status, run.question = "running", None
+        elif step.kind == "degraded":
+            run.degraded, run.planner = step.note, run.fallback
+        elif step.kind == "stopped":
+            run.status = "stopped" if (step.note or "").startswith("kill switch") else "escalated"
+            run.stop_reason = step.note
+        elif step.tool and accepted:
+            if step.tool == "propose_attribution":
+                run.attribution = {**step.args, "change": result.get("change"), "declined": result.get("declined")}
+            elif step.tool == "propose_plan" and "policy" in result:
+                run.plan = {**step.args, "policy": result["policy"], "policy_reason": result.get("policy_reason")}
+            run.history.append({"tool": step.tool, "args": step.args, "result": step.result})
+            if step.kind == "question":
+                run.status, run.question = "needs_review", (step.args or {}).get("question")
+            elif step.kind == "finished":
+                run.status, run.summary = "finished", (step.args or {}).get("summary")
+    run.usage.ended = run.usage.started
+    if run.status == "running":
+        run._stop("escalated", "the API restarted while this run was going: escalating to a person with the trajectory")
+    return run
+
+
 def _safe_start(run: AgentRun) -> None:
     try:
         run.start()

@@ -92,8 +92,12 @@ on first run and is gitignored. Set `OPS_DB` to use a different file.
 approval, answer and correction (role switching is enough per Section 2; there is no login).
 **Ctrl+K** (or `/`) opens a command bar for pages, incidents and replays.
 
-**Reset the demo data:** stop the API, delete `data/ops.sqlite3` (or point `OPS_DB` at a new
-file), and start the API again. The fixtures are read-only, so nothing else needs resetting.
+**Reset the demo data:** Settings → Data & reset → **Reset demo data**. It clears open incidents,
+replays and agent runs and starts a new audit log. Nothing is deleted: the old log moves to
+`data/archive/`, and the reset itself is the first entry of the new log. Tick the box to also archive
+uploaded and generated incidents. Autonomy and the kill switch are carried over, and the reset is
+refused while a replay or agent run is still going. The fixtures are read-only, so nothing else needs
+resetting.
 
 ## Using the scenario lab
 
@@ -327,6 +331,7 @@ scripts/     command-line reports: r1_report.py, r2_report.py, r3_report.py, saf
 | GET | `/operator/telemetry` | Edge requests, error rate and p95 per minute (replayed), with the 1-hour burn |
 | GET | `/operator/activity` | Recent events from the audit log, tagged human, AI agent, guardrail or platform |
 | GET | `/operator/services` | Health of each service from the open incidents |
+| POST | `/platform/reset` | Archive the audit log and start clean (`confirm: "RESET"`; nothing is deleted) |
 | GET | `/custom/incidents` | New incidents: samples X1–X3, generated (G) and uploaded (U) |
 | POST | `/custom/upload` | Check and add an incident file (raw JSON body) |
 | POST | `/custom/generate` | Build a new random incident (`seed` optional) |
@@ -342,11 +347,12 @@ Optional query parameter: `reading=corrected` (the default, Section 17 readings)
 python -m unittest discover -s tests -t . -v
 ```
 
-There are 129 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
+There are 131 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
 R1–R6, the safety chain, the AI guardrails (every organizer fault), the summary text, the
 agent (each guardrail layer, Q, R, P, M, the kill switch, correction reuse, trajectory
 replay), detection, R12, calibration, new incidents (upload checks, hidden answer key,
-grading, generated incidents, dashboard feeds) and the architecture rule. Each step also has
+grading, generated incidents, dashboard feeds), reset, surviving an API restart (two separate
+processes on one database) and the architecture rule. Each step also has
 a command-line report, for example `python scripts/r3_report.py`.
 
 ## Assumptions and known limits

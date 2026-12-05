@@ -12,6 +12,7 @@ POST /operator/incidents/{id}/decision      approve, edit or reject the agent's 
 GET  /operator/incidents/{id}/review        post-incident review generated from the audit log (R14)
 GET  /operator/budget                       remaining error budget and which incidents consume it
 GET  /operator/calibration                  attribution precision, correct abstention, evidence validity (R14)
+POST /platform/reset                        archive the audit log and start clean (nothing is deleted)
 
 Owner: Adil.
 """
@@ -19,9 +20,11 @@ Owner: Adil.
 from __future__ import annotations
 
 import itertools
+import shutil
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Query
@@ -42,6 +45,72 @@ _N = itertools.count(1)
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+# ---------- surviving a restart: what the detector opened is saved, and rebuilt on first use ----------
+
+_RESTORED = False
+_KEEP_TICKS = 600  # enough for the detector chart; older minutes stay in the audit log
+
+
+def _store():
+    from app.api.incidents import STORE
+    return STORE
+
+
+def _save_link(w: dict) -> None:
+    """Remember which incident the detector opened from which replay and which agent run handles it."""
+    if not w.get("incident"):
+        return
+    run = agent_api.get_run_or_none(w.get("run_id", ""))
+    doc = {k: w.get(k) for k in ("id", "scenario", "kind", "status", "planner", "title", "started_at",
+                                 "incident", "run_id", "reason", "detected_at")}
+    doc["seen"] = list(w.get("seen") or [])[-_KEEP_TICKS:]
+    doc["end"] = w.get("end")
+    doc["run"] = {"planner": getattr(run, "planner_name", None) or w.get("planner") or "rules",
+                  "started_at": getattr(run, "started_at", None)}
+    _store().save_console(w["incident"], "link", doc)
+
+
+def _save_ops(rec: dict) -> None:
+    _store().save_console(rec["id"], "ops", rec)
+
+
+def _ensure_restored() -> None:
+    """After a restart, rebuild the inbox, the agent runs and the replay cards from the database
+    (incidents, budgets and history survive refresh and restart, Section 15)."""
+    global _RESTORED, _N
+    if _RESTORED:
+        return
+    with _LOCK:
+        if _RESTORED:
+            return
+        _RESTORED = True
+        top = 0
+        for rec in _store().list_console("ops"):
+            _OPS.setdefault(rec["id"], rec)
+            try:
+                top = max(top, int(rec["id"].rsplit("-", 1)[1]))
+            except (ValueError, IndexError):
+                pass
+        for doc in _store().list_console("link"):
+            inc, run_id = doc["incident"], doc.get("run_id") or ""
+            if agent_api.get_run_or_none(run_id) is None and run_id:
+                run = agent_api.restore_run(run_id, doc["scenario"], (doc.get("run") or {}).get("planner") or "rules",
+                                            inc, doc.get("end"), (doc.get("run") or {}).get("started_at"))
+                if run is not None:
+                    with agent_api._LOCK:
+                        agent_api._RUNS[run_id] = run
+            _LINKS.setdefault(inc, run_id)
+            wid = doc.get("id") or f"W-{doc['scenario']}-restored"
+            if wid not in _WATCHES:
+                _WATCHES[wid] = {**doc, "id": wid, "status": "done" if doc.get("status") != "error" else "error",
+                                 "delay": 0, "restored": True}
+            try:
+                top = max(top, int(wid.rsplit("-", 1)[1]))
+            except (ValueError, IndexError):
+                pass
+        _N = itertools.count(top + 1)  # new ids never reuse a saved one
 
 
 # ---------- detection ----------
@@ -130,8 +199,10 @@ def _watch(watch_id: str) -> None:
             w.update(status="quiet", reason="nothing crossed a detection threshold: no incident opened")
         else:
             w["status"] = "done"
+            _save_link(w)
     except Exception as e:  # a replay bug must not take the API down
         w.update(status="error", reason=str(e))
+        _save_link(w)
 
 
 def _open(w: dict, tick: dict) -> None:
@@ -154,11 +225,15 @@ def _open(w: dict, tick: dict) -> None:
                           f"detected at {tick['at']}: {w['reason']}", {"tick": tick})
     with _LOCK:
         _LINKS[incident_id] = run.run_id
-    w.update(incident=incident_id, run_id=run.run_id)
+    w.update(incident=incident_id, run_id=run.run_id, end=tick.get("point"))
+    if w["kind"] != "baseline":
+        _save_ops(rec)
+    _save_link(w)
 
 
 @router.post("/operator/replay")
 def replay(body: ReplayBody) -> dict:
+    _ensure_restored()
     catalog = {i["id"]: i for i in agent_api.incidents_catalog()}
     if body.scenario not in catalog or body.scenario == "R":
         raise DomainError(ErrorCode.NOT_FOUND, f"No recording {body.scenario!r} to replay.",
@@ -175,6 +250,7 @@ def replay(body: ReplayBody) -> dict:
 
 @router.get("/operator/watches")
 def watches() -> list[dict]:
+    _ensure_restored()
     with _LOCK:
         return [dict(w) for w in _WATCHES.values()]
 
@@ -198,6 +274,7 @@ def _handling(status: str, run) -> str:
 
 @router.get("/operator/inbox")
 def inbox() -> list[dict]:
+    _ensure_restored()
     from app.api.incidents import STORE
     items = []
     for rec in STORE.list_records():
@@ -230,6 +307,7 @@ def _item(rec: dict, kind: str) -> dict:
 
 @router.get("/operator/incidents/{incident_id}")
 def incident(incident_id: str) -> dict:
+    _ensure_restored()
     run = agent_api.get_run_or_none(_LINKS.get(incident_id, ""))
     with _LOCK:
         ops = _OPS.get(incident_id)
@@ -258,6 +336,7 @@ class Decision(BaseModel):
 
 @router.post("/operator/incidents/{incident_id}/decision")
 def decide(incident_id: str, body: Decision) -> dict:
+    _ensure_restored()
     """For incidents from the advanced recordings: a person approves, edits or rejects the agent's
     plan. There is no simulated cluster behind these recordings, so an approved action is recorded
     as a demo action (Section 3) and the incident stays open until a person closes it."""
@@ -295,6 +374,7 @@ def decide(incident_id: str, body: Decision) -> dict:
                           {"plan": plan, "approved_by": body.actor, "role": body.role, "demo": True})
     rec["decisions"].append({"by": body.actor, "role": body.role, "decision": body.decision, "plan": plan,
                              "at": _now(), "note": body.note})
+    _save_ops(rec)
     return incident(incident_id)
 
 
@@ -303,6 +383,7 @@ def decide(incident_id: str, body: Decision) -> dict:
 @router.get("/operator/budget")
 def budget() -> dict:
     """Remaining 30-day error budget and which incidents consume it."""
+    _ensure_restored()
     from app.api.incidents import STORE, _case
     cfg = agent_api._config()
     rows = []
@@ -388,6 +469,7 @@ def calibration(run_rules: bool = Query(False, description="First run the rules 
     """R14: how often the agent's attribution matched the published answer, how often it correctly
     declined, and whether every cited evidence id exists. Advanced ground truth is withheld by the
     organisers, so I-O and Q count only for evidence validity."""
+    _ensure_restored()
     if run_rules:
         for i in agent_api.incidents_catalog():
             if i["id"] != "R":
@@ -511,6 +593,7 @@ def _kind(actor: str) -> str:
 def activity(limit: int = Query(80, ge=1, le=500)) -> list[dict]:
     """The audit log across every incident, newest first, with who acted: a person, the AI agent,
     a guardrail or the platform. Refusals are marked so 'what the system refused' is visible."""
+    _ensure_restored()
     from app.api.incidents import STORE
     with _LOCK:
         by_run = {f"AGENT-{run}": inc for inc, run in _LINKS.items()}
@@ -553,3 +636,76 @@ def services() -> list[dict]:
         out.append({"id": s.id, "owner": s.owner, "edge_path": s.on_edge_path, "state": state,
                     "incident": failing.get(s.id)})
     return out
+
+
+# ---------- reset: start clean before a presentation, without destroying the audit log ----------
+
+class ResetBody(BaseModel):
+    actor: str = Field(..., min_length=1, max_length=64)
+    role: str = Field("sre-on-call", max_length=40)
+    reason: str = Field("", max_length=300)
+    confirm: str = Field(..., description='Must be "RESET"')
+    include_uploads: bool = False
+
+
+@router.post("/platform/reset")
+def reset(body: ResetBody) -> dict:
+    """Archive the audit log and start a new one; forget open incidents, replays and agent runs.
+    Nothing is deleted: the old log (and, if asked, uploaded and generated incidents) moves to an
+    archive folder. Autonomy and the kill switch are carried over, so a reset never loosens safety."""
+    from app.api import custom, incidents, main
+    if body.confirm != "RESET":
+        raise DomainError(ErrorCode.INVALID_INPUT, 'Type RESET to confirm.', "The reset needs confirm=\"RESET\".")
+    with _LOCK:
+        busy = [w["id"] for w in _WATCHES.values() if w["status"] in ("watching", "detected")]
+    with agent_api._LOCK:
+        busy += [r.run_id for r in agent_api._RUNS.values() if r.status == "running"]
+    if busy:
+        raise DomainError(ErrorCode.INVALID_TRANSITION, "A replay or an agent run is still going.",
+                          f"Wait for it to finish, or press the kill switch first: {', '.join(busy[:5])}.")
+
+    before = agent_api.controls()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    store = incidents.STORE
+    folder = (custom.uploads_dir().parent if store.path == ":memory:" else Path(store.path).parent) / "archive"
+    with incidents._LOCK, _LOCK, agent_api._LOCK:
+        archived = store.rotate(folder / f"ops-{stamp}.sqlite3")
+        incidents._CASES.clear()
+        _WATCHES.clear()
+        _OPS.clear()
+        _LINKS.clear()
+        agent_api._RUNS.clear()
+        agent_api._THREADS.clear()
+        agent_api._CONTROLS = None
+    moved_files = 0
+    if body.include_uploads:
+        up = custom.uploads_dir()
+        dest = folder / f"uploads-{stamp}"
+        for p in sorted(up.glob("scenario-*.json")):
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(dest / p.name))
+            moved_files += 1
+        with custom._LOCK:
+            custom._REGISTRY = None
+    for f in (main._scenario, main._attribution, main._impact, main._indicator):
+        f.cache_clear()  # an id such as U1 may now name a different file
+
+    # the new log starts with the reset itself, then the safety settings carried over
+    note = (f"demo data reset by {body.actor} ({body.role})" + (f": {body.reason}" if body.reason else "")
+            + (f"; previous audit log archived at {archived}" if archived else "")
+            + (f"; {moved_files} uploaded or generated incident files archived" if moved_files else ""))
+    agent_api._append(agent_api.PLATFORM, EventType.DATA_ARCHIVED, body.actor, note,
+                      {"archived_log": archived, "archived_uploads": moved_files, "role": body.role})
+    default = agent_api._config().safety.default_autonomy
+    if before["autonomy"] != default:
+        agent_api._append(agent_api.PLATFORM, EventType.AUTONOMY_CHANGED, body.actor,
+                          f"autonomy L{before['autonomy']} carried over from the archived log",
+                          {"level": before["autonomy"], "previous": default, "role": body.role, "reason": "carried over on reset"})
+    if before["kill_switch"]:
+        agent_api._append(agent_api.PLATFORM, EventType.KILL_SWITCH, body.actor,
+                          "kill switch stays pressed: carried over from the archived log",
+                          {"on": True, "role": body.role, "reason": "carried over on reset"})
+    with agent_api._LOCK:
+        agent_api._CONTROLS = None
+    return {"reset": True, "archived_log": archived, "archived_uploads": moved_files,
+            "controls": agent_api.controls()}

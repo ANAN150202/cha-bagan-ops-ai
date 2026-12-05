@@ -227,8 +227,25 @@ const NEEDS = {
 };
 
 export function Settings() {
-  const { controls, changeControls, planner, setPlanner, role, confirm, toast } = useApp();
+  const { controls, changeControls, planner, setPlanner, role, actor, confirm, toast, open } = useApp();
   const [tab, setTab] = useState("safety");
+  const [withUploads, setWithUploads] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const doReset = () =>
+    confirm({
+      title: "Reset demo data?",
+      body: `Open incidents, replays and agent runs are cleared and a new audit log starts. Nothing is deleted: the current log${withUploads ? ", and every uploaded and generated incident file," : ""} moves to data/archive. Autonomy and the kill switch stay as they are.`,
+      ok: "Archive and reset",
+      danger: true,
+      onOk: () => {
+        setResetting(true);
+        api
+          .resetData({ actor, role: ROLES[role], reason: "reset in settings", confirm: "RESET", include_uploads: withUploads })
+          .then((r) => toast(r.archived_log ? `Reset done. Old audit log archived: ${r.archived_log.split(/[\\/]/).pop()}` : "Reset done", "gr"))
+          .catch((e) => toast(e.message, "rd"))
+          .finally(() => setResetting(false));
+      },
+    });
   const agent = controls?.agent;
   return (
     <div className="x-page">
@@ -243,7 +260,7 @@ export function Settings() {
           ["safety", "Safety"],
           ["agent", "AI agent"],
           ["roles", "Roles"],
-          ["data", "Data sources"],
+          ["data", "Data & reset"],
         ].map(([k, l]) => (
           <button key={k} className={`x-tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>
             {l}
@@ -402,6 +419,23 @@ export function Settings() {
               <Icon n="shield" s={14} /> <b>Actions</b> on baseline incidents run against a simulated cluster. Actions on advanced recordings are recorded as demo actions.
             </p>
             <p className="x-mut">All identities are synthetic. No real personal, customer or production data is used.</p>
+            <div className="x-setrow" style={{ alignItems: "flex-start", borderTop: "1px solid var(--bd)", paddingTop: 14, marginTop: 4 }}>
+              <div>
+                <b>Reset demo data</b>
+                <div className="x-mut">
+                  Start clean: clears open incidents, replays and agent runs, and starts a new audit log. Nothing is deleted; the old log is archived in data/archive and the reset itself is the
+                  first entry of the new one. Autonomy and the kill switch are kept.
+                </div>
+                <label className="x-sm" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, cursor: "pointer" }}>
+                  <input type="checkbox" checked={withUploads} onChange={(e) => setWithUploads(e.target.checked)} />
+                  Also archive uploaded and generated incidents (U and G); the samples X1–X3 stay
+                </label>
+                {open.length > 0 && <div className="x-sm x-am" style={{ marginTop: 6 }}>{open.length} open incident{open.length > 1 ? "s" : ""} will be cleared.</div>}
+              </div>
+              <button className="x-btn dng" disabled={resetting} onClick={doReset}>
+                <Icon n="power" s={13} /> {resetting ? "Resetting…" : "Reset demo data"}
+              </button>
+            </div>
           </div>
         )}
       </div>

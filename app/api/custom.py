@@ -228,7 +228,9 @@ def file(scenario_id: str) -> dict:
 def grade(scenario_id: str) -> dict:
     """Compare the agent's latest finished answer on this incident with the file's answer key."""
     from app.api import agent as agent_api
+    from app.api import operator
     from app.api.main import _attribution
+    operator._ensure_restored()  # after a restart, the agent's earlier answer is rebuilt from the audit log
     p = path_for(scenario_id)
     if p is None:
         raise DomainError(ErrorCode.NOT_FOUND, f"No custom incident {scenario_id!r}.", "List them at /custom/incidents.")

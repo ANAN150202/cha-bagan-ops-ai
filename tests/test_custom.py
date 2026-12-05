@@ -124,5 +124,40 @@ class Dashboard(unittest.TestCase):
         self.assertIn("new incidents", c["note"])
 
 
+class Reset(unittest.TestCase):
+    def test_reset_archives_the_log_and_keeps_safety_settings(self):
+        from app.api import incidents
+        replay("X1")
+        custom.upload_bytes(SAMPLE.read_bytes())
+        self.assertTrue(operator.inbox())
+        with self.assertRaises(DomainError):
+            operator.reset(operator.ResetBody(actor="tester", confirm="yes"))
+        operator._WATCHES["W-busy"] = {"id": "W-busy", "status": "watching"}
+        try:
+            with self.assertRaises(DomainError) as e:
+                operator.reset(operator.ResetBody(actor="tester", confirm="RESET"))
+            self.assertIn("still going", e.exception.message)
+        finally:
+            del operator._WATCHES["W-busy"]
+        default = agent._config().safety.default_autonomy
+        agent.set_controls(agent.ControlsBody(actor="tester", autonomy=2, reason="test"))
+        try:
+            out = operator.reset(operator.ResetBody(actor="tester", confirm="RESET", include_uploads=True))
+            self.assertEqual(operator.inbox(), [])
+            self.assertEqual(operator.watches(), [])
+            self.assertEqual(out["controls"]["autonomy"], 2)  # a reset never loosens safety
+            self.assertGreater(out["archived_uploads"], 0)
+            self.assertFalse([m for m in custom.list_custom() if m["id"].startswith("U")])
+            if incidents.STORE.path != ":memory:":
+                self.assertTrue(os.path.exists(out["archived_log"]))  # archived, not deleted
+            first = incidents.STORE.recent(50)[-1]
+            self.assertEqual(first.event_type.value, "data_archived")
+            self.assertEqual(first.actor, "tester")
+            w, run = replay("X1")  # works again after the reset
+            self.assertEqual(w["status"], "done")
+        finally:
+            agent.set_controls(agent.ControlsBody(actor="tester", autonomy=default, reason="test cleanup"))
+
+
 if __name__ == "__main__":
     unittest.main()

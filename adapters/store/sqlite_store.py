@@ -2,7 +2,8 @@
 idempotency keys. Survives refresh and restart, and stays readable when the
 monitored service is down, because it never reads telemetry.
 
-Events are only ever inserted. There is no update or delete for them.
+Events are only ever inserted. There is no update or delete for them. A reset never
+deletes either: rotate() moves the whole file to an archive and starts a new one.
 
 Owner: Adil.
 """
@@ -10,6 +11,7 @@ Owner: Adil.
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import threading
 from datetime import datetime
@@ -31,6 +33,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE TABLE IF NOT EXISTS incidents (id TEXT PRIMARY KEY, record TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS idempotency (key TEXT PRIMARY KEY, outcome TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS console_docs (kind TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (kind, id));
 """
 
 
@@ -38,9 +41,29 @@ class SqliteStore:
     def __init__(self, path: str | Path = ":memory:"):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._path = str(path)
+        self._db = sqlite3.connect(self._path, check_same_thread=False)
         self._db.executescript(SCHEMA)
         self._lock = threading.RLock()  # one statement at a time across API threads
+
+    def rotate(self, archive_to: str | Path | None) -> str | None:
+        """Start a new, empty log. The old file is moved to archive_to, not deleted.
+        Returns where it went (None for an in-memory store, which has no file)."""
+        with self._lock:
+            self._db.close()
+            moved = None
+            if self._path != ":memory:" and archive_to is not None and Path(self._path).exists():
+                Path(archive_to).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(self._path, str(archive_to))
+                moved = str(archive_to)
+            self._db = sqlite3.connect(self._path, check_same_thread=False)
+            self._db.executescript(SCHEMA)
+            self._issued = 0
+        return moved
+
+    @property
+    def path(self) -> str:
+        return self._path
 
     # ---------- history ----------
 
@@ -92,6 +115,18 @@ class SqliteStore:
     def list_records(self) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._db.execute("SELECT record FROM incidents ORDER BY id").fetchall()
+        return [json.loads(r[0]) for r in rows]
+
+    # ---------- operator console: what the detector opened, so a restart can rebuild the inbox ----------
+
+    def save_console(self, doc_id: str, kind: str, doc: dict[str, Any]) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR REPLACE INTO console_docs (kind, id, doc) VALUES (?, ?, ?)",
+                             (kind, doc_id, json.dumps(doc, default=str)))
+
+    def list_console(self, kind: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute("SELECT doc FROM console_docs WHERE kind = ? ORDER BY rowid", (kind,)).fetchall()
         return [json.loads(r[0]) for r in rows]
 
     # ---------- idempotency ----------
