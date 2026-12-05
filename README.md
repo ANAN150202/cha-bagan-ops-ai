@@ -67,6 +67,10 @@ on first run and is gitignored. Set `OPS_DB` to use a different file.
 3. The recording plays minute by minute. The detector watches the edge burn rate, failing
    calls inside the mesh and the latency SLO, and opens an incident when one fires. If
    nothing fires, no incident is opened (J shows this). A toast and the bell announce it.
+   The dashboard's **Indicator and exclusions** table then shows, for every recording
+   replayed, the requests seen, how many each exclusion rule removed (canary, rate-limited,
+   retries), the user error rate, the burn tiers firing and the budget left. B, C and D each
+   exercise one rule.
 4. The incident appears on the dashboard banner and in **Incidents** with its severity and
    who is handling it. Its **investigation page** has a step tracker (Detected, Investigating,
    Cause found, Plan ready, Human decision, Verified) and the agent's **trail**: the tool it
@@ -333,6 +337,7 @@ scripts/     command-line reports: r1_report.py, r2_report.py, r3_report.py, saf
 | GET | `/operator/telemetry` | Edge requests, error rate and p95 per minute (replayed), with the 1-hour burn |
 | GET | `/operator/activity` | Recent events from the audit log, tagged human, AI agent, guardrail or platform |
 | GET | `/operator/services` | Health of each service from the open incidents |
+| GET | `/operator/exclusions` | Per replayed recording: requests seen, removed by each exclusion rule, user error rate, burn tiers, budget left |
 | POST | `/platform/reset` | Archive the audit log and start clean (`confirm: "RESET"`; nothing is deleted) |
 | GET | `/custom/incidents` | New incidents: samples X1–X3, generated (G) and uploaded (U) |
 | POST | `/custom/upload` | Check and add an incident file (raw JSON body) |
@@ -349,14 +354,16 @@ Optional query parameter: `reading=corrected` (the default, Section 17 readings)
 python -m unittest discover -s tests -t . -v
 ```
 
-There are 135 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
+There are 139 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
 R1–R6, the safety chain, the AI guardrails (every organizer fault), the summary text, the
 agent (each guardrail layer, Q, R, P, M, the kill switch, correction reuse, trajectory
 replay), detection, R12, calibration, new incidents (upload checks, hidden answer key,
-grading, generated incidents, dashboard feeds), reset, surviving an API restart (two separate
+grading, generated incidents, dashboard feeds and exclusion counts, rephrasing a fault), reset, surviving an API restart (two separate
 processes on one database), the human checkpoints (approval timeout, hourly action budget, take over,
 take ownership) and the architecture rule. Each step also has
-a command-line report, for example `python scripts/r3_report.py`.
+a command-line report, for example `python scripts/r3_report.py`. Measured results, each labelled
+implemented, simulated, measured or proposed, are in [docs/evidence.md](docs/evidence.md);
+`python scripts/evidence_report.py` reproduces them.
 
 ## Assumptions and known limits
 

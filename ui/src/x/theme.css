@@ -123,6 +123,7 @@
 .x-tbl th { font-weight: 500; color: var(--tx2); text-align: left; font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--bd); white-space: nowrap; }
 .x-tbl td { padding: 10px; border-bottom: 1px solid var(--bd); vertical-align: middle; }
 .x-tbl tr:last-child td { border: 0; }
+.x-tbl th.r, .x-tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
 .x-tbl tbody tr.cl { cursor: pointer; transition: background .12s; }
 .x-tbl tbody tr.cl:hover { background: var(--el); }
 .x-tbl tbody tr.cl td:last-child::after { content: "→"; color: var(--tx2); opacity: 0; margin-left: 6px; transition: opacity .15s, margin .15s; }

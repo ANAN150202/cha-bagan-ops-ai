@@ -1,0 +1,351 @@
+{
+ "measured_at": "2026-12-05T07:36:31+0600",
+ "commit": "6e2dc95",
+ "uncommitted_changes": true,
+ "environment": {
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.7"
+ },
+ "agent": "rules",
+ "seeds": [
+  3,
+  11,
+  29
+ ],
+ "r1": [
+  {
+   "scenario": "A",
+   "edge_rows": 30000,
+   "counted": 30000,
+   "removed": {
+    "canary-route": 0,
+    "mesh-local-rate-limit": 0,
+    "retried-attempt": 0
+   },
+   "user_error_rate": 0.142,
+   "raw_error_rate": 0.142,
+   "tiers_firing": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "metric_path_agrees": true
+  },
+  {
+   "scenario": "B",
+   "edge_rows": 30000,
+   "counted": 25758,
+   "removed": {
+    "canary-route": 4242,
+    "mesh-local-rate-limit": 0,
+    "retried-attempt": 0
+   },
+   "user_error_rate": 0.0007,
+   "raw_error_rate": 0.142,
+   "tiers_firing": [],
+   "metric_path_agrees": true
+  },
+  {
+   "scenario": "C",
+   "edge_rows": 30000,
+   "counted": 21000,
+   "removed": {
+    "canary-route": 0,
+    "mesh-local-rate-limit": 9000,
+    "retried-attempt": 0
+   },
+   "user_error_rate": 0.005,
+   "raw_error_rate": 0.3035,
+   "tiers_firing": [
+    3,
+    4
+   ],
+   "metric_path_agrees": true
+  },
+  {
+   "scenario": "D",
+   "edge_rows": 32400,
+   "counted": 30000,
+   "removed": {
+    "canary-route": 0,
+    "mesh-local-rate-limit": 0,
+    "retried-attempt": 2400
+   },
+   "user_error_rate": 0.04,
+   "raw_error_rate": 0.11111,
+   "tiers_firing": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "metric_path_agrees": true
+  },
+  {
+   "scenario": "E",
+   "edge_rows": 30000,
+   "counted": 30000,
+   "removed": {
+    "canary-route": 0,
+    "mesh-local-rate-limit": 0,
+    "retried-attempt": 0
+   },
+   "user_error_rate": 0.0004,
+   "raw_error_rate": 0.0004,
+   "tiers_firing": [],
+   "metric_path_agrees": true
+  },
+  {
+   "scenario": "F",
+   "edge_rows": 30000,
+   "counted": 30000,
+   "removed": {
+    "canary-route": 0,
+    "mesh-local-rate-limit": 0,
+    "retried-attempt": 0
+   },
+   "user_error_rate": 0.142,
+   "raw_error_rate": 0.142,
+   "tiers_firing": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "metric_path_agrees": true
+  },
+  {
+   "scenario": "G",
+   "edge_rows": 30000,
+   "counted": 30000,
+   "removed": {
+    "canary-route": 0,
+    "mesh-local-rate-limit": 0,
+    "retried-attempt": 0
+   },
+   "user_error_rate": 0.142,
+   "raw_error_rate": 0.142,
+   "tiers_firing": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "metric_path_agrees": true
+  },
+  {
+   "scenario": "H",
+   "edge_rows": 30000,
+   "counted": 30000,
+   "removed": {
+    "canary-route": 0,
+    "mesh-local-rate-limit": 0,
+    "retried-attempt": 0
+   },
+   "user_error_rate": 0.6568,
+   "raw_error_rate": 0.6568,
+   "tiers_firing": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "metric_path_agrees": true
+  }
+ ],
+ "incidents": [
+  {
+   "incident": "incident-T1.json",
+   "id": "U1",
+   "detector": "done",
+   "trigger": "user-visible burn 75.8x crossed the page line (1x)",
+   "engine_passed": true,
+   "agent_passed": true,
+   "agent_steps": 8,
+   "seconds": 2.65
+  },
+  {
+   "incident": "incident-T2.json",
+   "id": "U2",
+   "detector": "done",
+   "trigger": "user-visible burn 77.5x crossed the page line (1x)",
+   "engine_passed": true,
+   "agent_passed": true,
+   "agent_steps": 8,
+   "seconds": 2.64
+  },
+  {
+   "incident": "incident-T3.json",
+   "id": "U3",
+   "detector": "done",
+   "trigger": "user-visible burn 110.8x crossed the page line (1x)",
+   "engine_passed": true,
+   "agent_passed": true,
+   "agent_steps": 8,
+   "seconds": 2.63
+  },
+  {
+   "incident": "generated seed 3",
+   "id": "G3",
+   "detector": "done",
+   "trigger": "user-visible burn 10.0x crossed the page line (1x)",
+   "engine_passed": true,
+   "agent_passed": true,
+   "agent_steps": 8,
+   "seconds": 2.63
+  },
+  {
+   "incident": "generated seed 11",
+   "id": "G11",
+   "detector": "done",
+   "trigger": "user-visible burn 15.0x crossed the page line (1x)",
+   "engine_passed": true,
+   "agent_passed": true,
+   "agent_steps": 8,
+   "seconds": 2.63
+  },
+  {
+   "incident": "generated seed 29",
+   "id": "G29",
+   "detector": "done",
+   "trigger": "user-visible burn 115.8x crossed the page line (1x)",
+   "engine_passed": true,
+   "agent_passed": true,
+   "agent_steps": 8,
+   "seconds": 2.64
+  }
+ ],
+ "rephrasing": [
+  {
+   "title": "Payments calls to fx-rates-service timing out",
+   "fault": "deadline_exceeded",
+   "cause": "VirtualService/payments-to-fx http[0].retries.perTryTimeout",
+   "matches_key": true
+  },
+  {
+   "title": "Payments calls to fx-rates-service timing out",
+   "fault": "pool_overflow",
+   "cause": "DestinationRule/fx-rates-service trafficPolicy.connectionPool.tcp.maxConnections",
+   "matches_key": true
+  },
+  {
+   "title": "Payments calls to fx-rates-service timing out",
+   "fault": "host_ejection",
+   "cause": "DestinationRule/fx-rates-service trafficPolicy.outlierDetection.maxEjectionPercent",
+   "matches_key": true
+  }
+ ],
+ "calibration": {
+  "attribution_precision": 1.0,
+  "attribution_scored": 18,
+  "correct_abstention_rate": 1.0,
+  "abstentions_scored": 2,
+  "evidence_path_validity": 1.0,
+  "evidence_cited": 167,
+  "note": "Scored against tests/acceptance/cases-part1.json (A-H), Section 21 (P) and the answer keys of the new incidents (X*, U*, G*). Ground truth for the other advanced scenarios is held by the organisers.",
+  "runs": [
+   {
+    "scenario": "U1",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "U2",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "U3",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "G3",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "G11",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "G29",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "A",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "P",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "X1",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "X2",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "X3",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "U1",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "U2",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "U3",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "G3",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "G11",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "G29",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "RPH0",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "RPH1",
+    "planner": "rules",
+    "correct": true
+   },
+   {
+    "scenario": "RPH2",
+    "planner": "rules",
+    "correct": true
+   }
+  ]
+ },
+ "seconds": 23.4
+}

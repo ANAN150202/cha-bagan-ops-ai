@@ -57,6 +57,7 @@ export const api = {
   telemetry: (minutes) => get("/operator/telemetry", { minutes }),
   activity: (limit) => get("/operator/activity", { limit }),
   services: () => get("/operator/services"),
+  exclusions: () => get("/operator/exclusions"),
   // bring your own incident
   customList: () => get("/custom/incidents"),
   upload: async (text) => {

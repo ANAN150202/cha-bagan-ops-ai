@@ -262,6 +262,117 @@ export function Dashboard() {
           )}
         </div>
       </div>
+
+      <Exclusions />
+    </div>
+  );
+}
+
+const RULE_LABEL = { "canary-route": "Canary", "mesh-local-rate-limit": "Rate-limited", "retried-attempt": "Retries" };
+
+function Exclusions() {
+  const { go } = useApp();
+  const [x] = usePoll(api.exclusions, [], 6000);
+  const rules = x?.rules || [];
+  return (
+    <div className="x-card">
+      <div className="x-ch">
+        <span>Indicator and exclusions per replayed recording</span>
+        <span className="x-mut x-sm" title={x?.source}>
+          rules from config · {rules.map((r) => r.condition).join(" · ")}
+        </span>
+      </div>
+      {!x && <SkeletonCard lines={2} />}
+      {x && !x.rows.length && (
+        <div className="x-empty">
+          <b>No recording with request rows replayed yet.</b>
+          Replay one in Test the AI and its counts appear here: requests seen at the edge, what each rule removed, the user error rate, the burn ladder and the budget left.
+        </div>
+      )}
+      {x && x.rows.length > 0 && (
+        <div style={{ overflowX: "auto" }}>
+          <table className="x-tbl">
+            <thead>
+              <tr>
+                <th>Recording</th>
+                <th>Service</th>
+                <th className="r">Seen</th>
+                {rules.map((r) => (
+                  <th key={r.id} className="r" title={`${r.condition}: ${r.reason}`}>
+                    {RULE_LABEL[r.id] || r.id} removed
+                  </th>
+                ))}
+                <th className="r">Counted</th>
+                <th className="r">User error rate</th>
+                <th className="r" title="Error rate before the rules, for comparison">Before rules</th>
+                <th className="r">Burn</th>
+                <th>Tiers firing</th>
+                <th className="r">Budget left</th>
+              </tr>
+            </thead>
+            <tbody>
+              {x.rows.map((r) => (
+                <tr key={r.scenario}>
+                  <td title={r.title} style={{ whiteSpace: "nowrap" }}>
+                    <b className="x-mono">{r.scenario}</b> <span className="x-mut x-sm">{short(r.title, 26)}</span>
+                  </td>
+                  <td className="x-mono x-sm" style={{ whiteSpace: "nowrap" }}>{r.service}</td>
+                  <td className="r">{num(r.seen)}</td>
+                  {rules.map((k) => (
+                    <td key={k.id} className={`r ${r.removed[k.id] ? "x-am" : "x-mut"}`}>
+                      {num(r.removed[k.id] || 0)}
+                    </td>
+                  ))}
+                  <td className="r">{num(r.requests)}</td>
+                  <td className={`r ${r.user_error_rate >= 0.001 ? "x-rd" : "x-gr"}`}>{pct(r.user_error_rate, 2)}</td>
+                  <td className="r x-mut">{pct(r.raw_error_rate, 2)}</td>
+                  <td className={`r ${r.burn >= 1 ? "x-rd" : "x-gr"}`}>{fx(r.burn)}</td>
+                  <td className="x-sm" style={{ whiteSpace: "nowrap" }}>
+                    {r.firing_tiers.length ? (
+                      r.firing_tiers.map((t) => {
+                        const l = x.ladder.find((d) => d.tier === t);
+                        return (
+                          <span key={t} className="x-b x-rd q" style={{ marginRight: 4 }} title={l ? `${l.threshold}× over ${l.long} min and ${l.short} min` : ""}>
+                            T{t}
+                          </span>
+                        );
+                      })
+                    ) : (
+                      <span className="x-mut">none</span>
+                    )}
+                  </td>
+                  <td className="r">{pct(r.budget_remaining, 1)}</td>
+                </tr>
+              ))}
+              <tr>
+                <td colSpan={3} className="x-mut x-sm">
+                  Total removed by each rule
+                </td>
+                {rules.map((k) => (
+                  <td key={k.id} className="r">
+                    <b>{num(x.totals[k.id])}</b>
+                  </td>
+                ))}
+                <td colSpan={6} />
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="x-mut x-sm" style={{ marginTop: 8 }}>
+        The indicator is measured at the edge service (gateway-edge); every request row in these recordings reaches payments-api through it, so each row is the edge indicator for one recording. Burn tiers:{" "}
+        {(x?.ladder || []).map((l) => `T${l.tier} ${l.threshold}× (${l.long >= 60 ? `${l.long / 60} h` : `${l.long} min`} + ${l.short} min)`).join(" · ")}.
+        {x?.counters_only?.length > 0 && (
+          <>
+            {" "}
+            {x.counters_only.join(", ")} carr{x.counters_only.length > 1 ? "y" : "ies"} counters only (no request rows), so no rule applies there; see{" "}
+            <button className="x-link" onClick={() => go("test")}>
+              Test the AI
+            </button>
+            .
+          </>
+        )}
+      </p>
     </div>
   );
 }

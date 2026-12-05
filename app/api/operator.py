@@ -708,6 +708,46 @@ def services() -> list[dict]:
     return out
 
 
+@router.get("/operator/exclusions")
+def exclusions(limit: int = 8) -> dict:
+    """R1 per service on the dashboard: for each recording replayed here, the user-visible indicator at the
+    edge and how many requests each exclusion rule removed, computed from the recording's request rows.
+    Recordings that carry only counters (I-Q) have no request rows, so they are listed but not counted."""
+    limit = min(max(limit, 1), 30)
+    _ensure_restored()
+    from app.api.main import CONFIG, _indicator
+    from core.analysis.exclusions import enabled_rules
+    advanced = {str(e["id"]) for e in agent_api._advanced_entries()}
+    with _LOCK:
+        order = [w["scenario"] for w in reversed(list(_WATCHES.values())) if w.get("scenario")]
+    seen, rows, skipped = set(), [], []
+    for sid in order:
+        if sid in seen or len(rows) >= limit:
+            continue
+        seen.add(sid)
+        if sid in advanced or sid == "R":
+            skipped.append(sid)
+            continue
+        try:
+            ind = _indicator("corrected", sid, None)
+        except DomainError:
+            continue
+        req, burn = ind["requests"], ind["burn"]
+        removed = {e["rule"]: e["removed"] for e in req["exclusions"]}
+        rows.append({"scenario": sid, "title": ind["scenario"]["title"], "service": ind["service"],
+                     "requests": req["total"], "seen": req["total"] + sum(removed.values()),
+                     "user_error_rate": req["user_error_rate"], "raw_error_rate": req["raw_error_rate"],
+                     "burn": burn["single_window"], "firing_tiers": burn["firing_tiers"],
+                     "budget_remaining": burn["budget_remaining"], "removed": removed,
+                     "agrees": ind["metrics"]["agrees"]})
+    rules = [{"id": r.id, "condition": r.condition, "reason": r.reason} for r in enabled_rules(CONFIG)]
+    totals = {r["id"]: sum(x["removed"].get(r["id"], 0) for x in rows) for r in rules}
+    return {"rules": rules, "rows": rows, "totals": totals, "counters_only": skipped,
+            "ladder": [{"tier": t.tier, "threshold": t.threshold, "long": t.long_window_minutes,
+                        "short": t.short_window_minutes} for t in CONFIG.burn_ladder],
+            "source": "Computed from each replayed recording's request rows, rules from config/platform.toml [exclusions]."}
+
+
 # ---------- reset: start clean before a presentation, without destroying the audit log ----------
 
 class ResetBody(BaseModel):

@@ -70,6 +70,46 @@ class NewIncidents(unittest.TestCase):
             self.assertTrue(g["engine"]["passed"], (seed, g["engine"]))
 
 
+class Rephrasing(unittest.TestCase):
+    """PDF additional check: rephrasing a fault changes the analysis, so the system responds to content,
+    not to an identifier. Same id and same title with a different fault gives a different cause; a
+    misleading title on unchanged telemetry gives the same cause."""
+
+    def analyse(self, recipe):
+        from app.api.main import _attribution
+        data = build(recipe)
+        m = custom._register(data, "generated")
+        a = _attribution("corrected", m["id"])[0]
+        return m["id"], data, (a.declined, f"{a.object_kind}/{a.object_name}", a.field)
+
+    def test_same_id_and_title_different_fault_changes_the_cause(self):
+        base = random_recipe("G3", 3)
+        causes = {}
+        for i, mode in enumerate(("deadline_exceeded", "pool_overflow", "host_ejection")):
+            recipe = {**base, "id": f"RPH{i}", "mode": mode}  # title stays "...timing out" for all three
+            sid, data, got = self.analyse(recipe)
+            exp = data["expected"]
+            self.assertEqual(got, (False, exp["object"], exp["field"]), mode)
+            causes[mode] = got
+        self.assertEqual(len(set(causes.values())), 3)
+
+    def test_misleading_title_does_not_steer_the_cause(self):
+        base = random_recipe("G3", 3)
+        _, _, honest = self.analyse({**base, "id": "RPH-A"})
+        _, _, misled = self.analyse({**base, "id": "RPH-B", "title": "Ledger connection pool overflowing"})
+        self.assertEqual(honest, misled)
+
+    def test_agent_follows_the_rephrased_fault(self):
+        base = random_recipe("G11", 11)
+        for i, mode in enumerate(("deadline_exceeded", "pool_overflow")):
+            sid, data, _ = self.analyse({**base, "id": f"RPA{i}", "mode": mode})
+            w, run = replay(sid)
+            if run is not None and run.status == "needs_review":
+                run.answer("No other change that I know of.", "tester")
+            g = custom.grade(sid)
+            self.assertTrue(g["agent"] and g["agent"]["passed"], (mode, g.get("agent")))
+
+
 class Upload(unittest.TestCase):
     def test_a_valid_file_is_accepted_under_a_new_id(self):
         data = json.loads(SAMPLE.read_text(encoding="utf-8"))
@@ -117,6 +157,18 @@ class Dashboard(unittest.TestCase):
         states = {s["id"]: s["state"] for s in operator.services()}
         self.assertEqual(states["fx-rates-service"], "failing")
         self.assertEqual(states["settlement-service"], "healthy")
+
+    def test_exclusion_counts_per_replayed_recording(self):
+        for sid in ("B", "C", "D"):  # canary, rate limiter and retries, one each
+            replay(sid)
+        x = operator.exclusions()
+        rows = {r["scenario"]: r for r in x["rows"]}
+        self.assertEqual(rows["B"]["removed"]["canary-route"], 4242)
+        self.assertEqual(rows["C"]["removed"]["mesh-local-rate-limit"], 9000)
+        self.assertEqual(rows["D"]["removed"]["retried-attempt"], 2400)
+        self.assertEqual(rows["D"]["seen"], rows["D"]["requests"] + 2400)
+        self.assertGreaterEqual(x["totals"]["canary-route"], 4242)
+        self.assertEqual([r["id"] for r in x["rules"]], ["canary-route", "mesh-local-rate-limit", "retried-attempt"])
 
     def test_calibration_includes_new_incidents(self):
         c = operator.calibration(run_rules=False)
