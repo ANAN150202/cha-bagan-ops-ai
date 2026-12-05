@@ -110,9 +110,20 @@ class ControlsBody(BaseModel):
     kill_switch: bool | None = None
 
 
+def _controls_view() -> dict:
+    """Controls plus what the settings page shows about the agent. Never the key itself."""
+    from agent.budget import Limits
+    lim = Limits()
+    return {**controls(), "agent": {
+        "planner_default": _env("REASONING_ADAPTER") or "llm", "model": _env("LLM_MODEL"),
+        "llm_configured": bool(_env("LLM_API_KEY")),
+        "limits": {"steps": lim.max_steps, "tool_calls": lim.max_tool_calls, "tokens": lim.max_tokens,
+                   "seconds": lim.max_seconds, "identical_replies": lim.max_identical}}}
+
+
 @router.get("/platform/controls")
 def get_controls() -> dict:
-    return controls()
+    return _controls_view()
 
 
 @router.post("/platform/controls")
@@ -131,7 +142,7 @@ def set_controls(body: ControlsBody) -> dict:
                 {"level": body.autonomy, "previous": current["autonomy"], "role": body.role, "reason": body.reason})
     with _LOCK:
         _CONTROLS = None
-    return controls()
+    return _controls_view()
 
 
 # ---------- evidence views ----------
@@ -177,6 +188,8 @@ def incidents_catalog() -> list[dict]:
     from app.api.main import _index
     out = [{"id": str(e["id"]), "title": e["title"], "kind": "baseline"} for e in _index("corrected")]
     out += [{"id": str(e["id"]), "title": e["title"], "kind": "advanced"} for e in _advanced_entries()]
+    from app.api.custom import catalog_entries
+    out += catalog_entries()
     out.append({"id": "R", "title": "Faulty model (scenario A evidence, fault replay)", "kind": "agentic"})
     return out
 
@@ -292,6 +305,21 @@ def get_run(run_id: str) -> dict:
     return {"run_id": run_id, "status": "replayed from audit log", "steps": steps, "replayed": True,
             "stop_reason": last.note if last.event_type == EventType.AGENT_STOPPED else None,
             "flags": [e.data for e in events if e.event_type == EventType.INJECTION_FLAGGED], "controls": controls()}
+
+
+@router.get("/agent/runs/{run_id}/evidence/{record_id}")
+def evidence(run_id: str, record_id: str) -> dict:
+    """One record the agent could see, by exact id: what an evidence chip previews on hover."""
+    run = get_run_or_none(run_id)
+    if run is None:
+        raise DomainError(ErrorCode.NOT_FOUND, f"Agent run {run_id!r} is not in memory.", "Start a run first.")
+    v = run.view
+    for kind, items in (("metric", v.metrics), ("log", v.logs), ("span", v.spans), ("change", v.changes)):
+        for item in items:
+            if item.get("id") == record_id:
+                return {"kind": kind, "record": item, "flagged": record_id in run.flagged_ids}
+    raise DomainError(ErrorCode.NOT_FOUND, f"Record {record_id!r} is not in this run's evidence.",
+                      "Ids are matched exactly, never approximately.")
 
 
 class AnswerBody(BaseModel):

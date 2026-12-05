@@ -57,6 +57,10 @@ def _scenario(reading: Reading, scenario_id: str) -> Scenario:
     for entry in _index(reading):
         if str(entry.get("id")) == scenario_id:
             return load_scenario(_folder(reading) / entry["file"])
+    from app.api.custom import path_for  # uploaded, generated and sample incidents (X*, U*, G*)
+    custom = path_for(scenario_id)
+    if custom is not None:
+        return load_scenario(custom)
     known = ", ".join(str(e.get("id")) for e in _index(reading))
     raise DomainError(ErrorCode.NOT_FOUND, f"Scenario {scenario_id!r} was not found.",
                       f"Known scenarios for the {reading} reading: {known}.")
@@ -256,10 +260,11 @@ def record(scenario_id: str, record_id: str, reading: Reading = ReadingParam) ->
 
 
 # R5 + R6 routes (imported last: they reuse the caches above)
-from app.api import agent, ai, incidents, operator, summary  # noqa: E402
+from app.api import agent, ai, custom, incidents, operator, summary  # noqa: E402
 
 app.include_router(incidents.router)
 app.include_router(summary.router)
 app.include_router(ai.router)
 app.include_router(agent.router)
 app.include_router(operator.router)
+app.include_router(custom.router)

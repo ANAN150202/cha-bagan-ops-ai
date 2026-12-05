@@ -49,4 +49,24 @@ export const api = {
   agentCorrect: (runId, body) => post(`/agent/runs/${runId}/correction`, body),
   controls: () => get("/platform/controls"),
   setControls: (body) => post("/platform/controls", body),
+  evidence: (runId, recordId) => get(`/agent/runs/${runId}/evidence/${encodeURIComponent(recordId)}`),
+  // dashboard
+  telemetry: (minutes) => get("/operator/telemetry", { minutes }),
+  activity: (limit) => get("/operator/activity", { limit }),
+  services: () => get("/operator/services"),
+  // bring your own incident
+  customList: () => get("/custom/incidents"),
+  upload: async (text) => {
+    const res = await fetch("/api/custom/upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: text });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.message || `Upload failed (${res.status})`);
+      err.detail = data.detail;
+      throw err;
+    }
+    return data;
+  },
+  generate: (seed) => post("/custom/generate", seed === undefined ? {} : { seed }),
+  customFile: (id) => get(`/custom/incidents/${id}/file`),
+  grade: (id) => get(`/custom/incidents/${id}/grade`),
 };

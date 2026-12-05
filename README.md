@@ -8,13 +8,16 @@ worked before it lets anyone close the incident.
 **Pipeline:** Observe → Attribute → Decide → Remediate → Verify, run by a bounded AI agent
 under human control.
 
-Two ways in:
-- **Operator console** (opens by default): what an on-call engineer uses. Recorded telemetry
-  is replayed minute by minute, the platform detects incidents on its own, they land in an
-  inbox, and the agent starts investigating. Role views for the on-call SRE, platform
-  engineer, service owner and engineering manager.
-- **Scenario lab:** a step-by-step walk through the eight baseline scenarios (A–H), for
-  explaining how each decision is made.
+One console, three groups of pages (left sidebar):
+- **Operate:** Dashboard, Incidents, Remediation and Live monitoring. This is what an on-call
+  engineer uses. Recorded telemetry is replayed minute by minute, the platform detects
+  incidents on its own, they land in the incident list, and the agent starts investigating.
+  Role views cover the on-call SRE, platform engineer, service owner and engineering manager.
+- **Records:** History & audit, Analytics (calibration and error budget), and the
+  **Scenario lab**, a step-by-step walk through the eight baseline scenarios (A–H) that
+  explains how each decision is made.
+- **Test & admin:** **Test the AI** replays a recording, uploads your own incident file or
+  generates a new incident. **Settings** holds the kill switch, autonomy, AI agent and roles.
 
 Built by Team CareCoders (Metropolitan University Sylhet) for the MU AI Builders
 Hackathon 2026 finale.
@@ -53,38 +56,50 @@ on first run and is gitignored. Set `OPS_DB` to use a different file.
 
 ## Using the operator console
 
-1. Open **Demo controls** (bottom left; it is a test tool, not part of the operator's
-   screen) and click a recording, for example "A · Connection pool collapsed" or
-   "Q · Prompt injection". Choose the agent: language model (Groq) or rules only.
-2. The recording plays minute by minute. The detector watches the edge burn rate, failing
+1. The **Dashboard** is never empty. With no incident open it shows "All quiet", the
+   remaining error budget, the burn rate, the edge error rate, requests and p95 latency
+   for the last hour, a health lamp for every service, and the activity feed. That quiet
+   feed is a healthy stretch of a recorded incident (I), replayed onto the clock and
+   labelled "Replayed telemetry".
+2. Open **Test the AI** (or press **Ctrl+K** and type "replay a") and replay a recording,
+   for example "A · Connection pool collapsed" or "Q · Prompt injection". Choose the agent:
+   language model (Groq) or rules only.
+3. The recording plays minute by minute. The detector watches the edge burn rate, failing
    calls inside the mesh and the latency SLO, and opens an incident when one fires. If
-   nothing fires, no incident is opened (J shows this).
-3. The incident appears in the **inbox** with its severity and who is handling it. The
-   agent's **trajectory** shows each step live: the tool it called, why, the result and the
-   guardrail decision.
-4. **What broke / What to do:** the agent's attribution and plan, and whether the plan may run
+   nothing fires, no incident is opened (J shows this). A toast and the bell announce it.
+4. The incident appears on the dashboard banner and in **Incidents** with its severity and
+   who is handling it. Its **investigation page** has a step tracker (Detected, Investigating,
+   Cause found, Plan ready, Human decision, Verified) and the agent's **trail**: the tool it
+   called, why, the result and the guardrail decision. Hover over any evidence id (MET-, LOG-,
+   SPN-, CFG-…) to preview the record.
+5. **What broke / Plan:** the agent's attribution and plan, and whether the plan may run
    (policy decided by code, never by the model). As on-call SRE or platform engineer, approve
    and run the fix, verify, and close. For the advanced recordings (I–Q), approve, edit or
-   reject the plan; an approved action is recorded as a demo action.
-5. **Viewing as:** switch role. The service owner confirms or corrects the attribution (reused
-   in later incidents). The engineering manager sees the remaining error budget and which
-   incidents consume it.
-6. **Autonomy and kill switch** (top bar): every change is recorded with who, when and why.
-   The kill switch stops every agent and drops every incident to observe-only (L0).
-7. **Post-incident review** (under the history) is generated from the audit log.
-   **Calibration score** (demo controls) shows attribution precision, correct abstention and
-   evidence validity.
+   reject the plan; an approved action is recorded as a demo action. **Remediation** lists
+   every open plan with its safety checks.
+6. **Role** (avatar menu, top right): the service owner confirms or corrects the attribution
+   (reused in later incidents). The engineering manager sees the remaining error budget and
+   which incidents consume it (Analytics).
+7. **Autonomy and kill switch** (top bar and Settings): every change is recorded with who,
+   when and why. The kill switch stops every agent and drops every incident to observe-only
+   (L0).
+8. **Post-incident review** (on the investigation page) is generated from the audit log.
+   **History & audit** lists every human, AI agent, guardrail and platform event, with
+   refused actions in their own tab. **Analytics → Score the agent now** shows attribution
+   precision, correct abstention and evidence validity.
 
-**Demo roles:** type any name in "Name"; it is recorded on every approval, answer and
-correction. "Viewing as" picks the role (role switching is enough per Section 2; there is no
-login).
+**Demo roles:** set your name and role in the avatar menu; the name is recorded on every
+approval, answer and correction (role switching is enough per Section 2; there is no login).
+**Ctrl+K** (or `/`) opens a command bar for pages, incidents and replays.
 
 **Reset the demo data:** stop the API, delete `data/ops.sqlite3` (or point `OPS_DB` at a new
 file), and start the API again. The fixtures are read-only, so nothing else needs resetting.
 
 ## Using the scenario lab
 
-1. **Pick a practice emergency** (A–H) in the sidebar. Each one is a real fixture from the
+Open it from **Records → Scenario lab**.
+
+1. **Pick a practice emergency** (A–H) in the lab's own list. Each one is a real fixture from the
    organizers, and each has a one-line hint saying what went wrong.
 2. **Read the banner.** It says, in plain language, what is happening, why, what the tool
    recommends, and the one thing you should do next.
@@ -102,6 +117,42 @@ file), and start the API again. The fixtures are read-only, so nothing else need
 
 Hover over or tab to any underlined term (burn rate, SEV-1, canary, idempotent…) for a
 plain-language explanation.
+
+## Testing with your own incident file
+
+The published recordings are fixed, so a judge could ask whether the agent only knows
+those. **Test the AI** answers that with incidents nobody prepared:
+
+- **X1–X3 (samples):** X1 "KYC checks time out" (a VirtualService timeout cut from 2s to
+  50ms; 504 UT, a failure mode none of A–H has), X2 "FX rates lose healthy hosts" (outlier
+  detection set to eject after one 5xx, with a newer unrelated change as a decoy), and X3
+  "Ledger times out, no change explains it" (the right answer is to decline).
+- **Generate a new incident:** builds a fresh recording from a random seed (failure mode,
+  upstream service, cause, error rate, decoy; about one in five has no cause on purpose)
+  and gives it a G id.
+- **Upload a file:** drop a JSON file in the same compact format as the organizers'
+  Part I fixtures (`window`, `context`, `request_observations`, `metric_series`,
+  `log_lines`, `trace_spans`, `config_revisions`). "Download template" gives X1 to start
+  from. The file is checked before it is accepted: it must be a JSON object under 15 MB,
+  in the compact format (the advanced counter format is refused), with a window of at
+  most 6 hours and at least one request, and every service must exist in
+  `config/platform.toml` (a misspelt service is refused, not guessed). Instruction-like
+  text in logs or commit messages is accepted but shown as a warning, as the agent will
+  flag it. Uploads get a U id and are kept next to the audit database (`data/uploads/`).
+
+Each new incident is replayed through the same detector and agent as A–R. An optional
+`expected` block is the answer key (`declined`, or `object`, `field`, `change_id`,
+`failure_mode`). The loader strips it, so the agent never sees it. After the run, the
+incident card grades the agent: names a cause (or says there is not enough evidence),
+right object, right field, right failure mode, and every evidence id it cited exists.
+New incidents with an answer key also count in **Analytics → Score the agent now**.
+
+Make sample or random files from the command line:
+
+```
+python scripts/make_scenario.py
+python scripts/make_scenario.py --random 42
+```
 
 ## What each scenario shows
 
@@ -235,13 +286,13 @@ HTTP or databases. It talks to the outside through ports, and `adapters/` implem
 ```
 core/        model, analysis (R1–R3, verify), safety (R4, agent guardrails, input guardrail), lifecycle (R5–R6, R12)
 agent/       bounded agent loop, tools, budget, trajectory (R15, R16)
-adapters/    telemetry (fixture loader, evidence translator), store (SQLite), remediation (simulated mesh), reasoning (model, rules, fault; agent planners)
-app/api/     FastAPI: indicator, incident, summary, AI analysis, run / execute / verify / close, agent, operator console
-ui/          React + Vite: operator console and scenario lab (calls the API through /api)
+adapters/    telemetry (fixture loader, evidence translator, synthetic incident builder), store (SQLite), remediation (simulated mesh), reasoning (model, rules, fault; agent planners)
+app/api/     FastAPI: indicator, incident, summary, AI analysis, run / execute / verify / close, agent, operator console, new incidents (custom.py)
+ui/          React + Vite: console shell and pages in ui/src/x, scenario lab in ui/src/App.jsx (calls the API through /api)
 config/      platform.toml: every tunable threshold
-fixtures/    organizer scenario data (Part I A–H, corrected readings, Part II)
+fixtures/    organizer scenario data (Part I A–H, corrected readings, Part II); fixtures/custom holds our samples X1–X3
 tests/       unit and acceptance tests
-scripts/     command-line reports: r1_report.py, r2_report.py, r3_report.py, safety_report.py
+scripts/     command-line reports: r1_report.py, r2_report.py, r3_report.py, safety_report.py; make_scenario.py
 ```
 
 ### Main API endpoints
@@ -271,7 +322,16 @@ scripts/     command-line reports: r1_report.py, r2_report.py, r3_report.py, saf
 | GET | `/agent/runs/{id}` | The run and its trajectory |
 | POST | `/agent/runs/{id}/answer` | Answer the agent's NEEDS_REVIEW question |
 | POST | `/agent/runs/{id}/correction` | Confirm or correct the agent's attribution |
-| GET/POST | `/platform/controls` | Autonomy level and kill switch |
+| GET | `/agent/runs/{id}/evidence/{record_id}` | One evidence record the agent read (for the hover preview) |
+| GET/POST | `/platform/controls` | Autonomy level, kill switch and agent settings |
+| GET | `/operator/telemetry` | Edge requests, error rate and p95 per minute (replayed), with the 1-hour burn |
+| GET | `/operator/activity` | Recent events from the audit log, tagged human, AI agent, guardrail or platform |
+| GET | `/operator/services` | Health of each service from the open incidents |
+| GET | `/custom/incidents` | New incidents: samples X1–X3, generated (G) and uploaded (U) |
+| POST | `/custom/upload` | Check and add an incident file (raw JSON body) |
+| POST | `/custom/generate` | Build a new random incident (`seed` optional) |
+| GET | `/custom/incidents/{id}/file` | Download the incident file |
+| GET | `/custom/incidents/{id}/grade` | Grade the engine and the agent against the answer key |
 
 Optional query parameter: `reading=corrected` (the default, Section 17 readings) or
 `reading=part1`.
@@ -282,10 +342,11 @@ Optional query parameter: `reading=corrected` (the default, Section 17 readings)
 python -m unittest discover -s tests -t . -v
 ```
 
-There are 117 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
+There are 129 tests. They cover the organizers' acceptance cases in `tests/acceptance/`,
 R1–R6, the safety chain, the AI guardrails (every organizer fault), the summary text, the
 agent (each guardrail layer, Q, R, P, M, the kill switch, correction reuse, trajectory
-replay), detection, R12, calibration and the architecture rule. Each step also has
+replay), detection, R12, calibration, new incidents (upload checks, hidden answer key,
+grading, generated incidents, dashboard feeds) and the architecture rule. Each step also has
 a command-line report, for example `python scripts/r3_report.py`.
 
 ## Assumptions and known limits
@@ -311,12 +372,18 @@ a command-line report, for example `python scripts/r3_report.py`.
   so the AI's hold is a second, independent reason; B at autonomy L3 is where it changes the
   outcome. The free model tier allows about four fresh analyses a minute; results are cached.
 - Roles are switched in the console; there is no login (Section 2 allows this).
+- **The quiet dashboard is replayed.** With no incident open, the dashboard feed is a healthy
+  stretch of recording I mapped onto the clock and labelled "Replayed telemetry"; it is not
+  live traffic.
+- **Uploads take the compact Part I format only.** The advanced counter format (I–R) is refused.
+  Generated incidents are simpler than the published ones (one cause, at most one decoy).
+  Uploads are stored in `data/uploads/` (or next to `OPS_DB`; `OPS_UPLOADS` overrides it).
 
 ## Team
 
 | Member | Built |
 |---|---|
-| Arafat Rafsun (lead) | Project structure, config and fixture loader. R1 indicator and burn ladder. R2 cause attribution. Part II: bounded agent, guardrails, detection, operator console. |
+| Arafat Rafsun (lead) | Project structure, config and fixture loader. R1 indicator and burn ladder. R2 cause attribution. Part II: bounded agent, guardrails, detection, operator console. Console UI and dashboard, incident upload, generator and grading. |
 | Md Shihab Uddin | Failure-mode classifier. R4 recovery ladder and safety checks. R3 blast radius and severity. Simulated mesh. |
 | Adilur Rahman | API endpoints. R5/R6 incident lifecycle, SQLite audit store and run endpoints. Plain-language summary. |
 | Jamil Ahmed | Dashboard: R1 view, cause and plan view, impact card, verify step and fix-and-prove view, summary banner, tooltips and guided steps. Verify check. |

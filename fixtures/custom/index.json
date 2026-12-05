@@ -1,0 +1,22 @@
+{
+  "scenarios": [
+    {
+      "id": "X1",
+      "title": "KYC checks time out",
+      "file": "scenario-X1.json",
+      "source": "sample"
+    },
+    {
+      "id": "X2",
+      "title": "FX rates lose healthy hosts",
+      "file": "scenario-X2.json",
+      "source": "sample"
+    },
+    {
+      "id": "X3",
+      "title": "Ledger times out, no change explains it",
+      "file": "scenario-X3.json",
+      "source": "sample"
+    }
+  ]
+}

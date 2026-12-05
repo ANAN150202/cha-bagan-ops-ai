@@ -68,6 +68,15 @@ class SqliteStore:
         return [HistoryEvent(r[0], r[1], EventType(r[2]), r[3], datetime.fromisoformat(r[4]), r[5], json.loads(r[6]))
                 for r in rows]
 
+    def recent(self, limit: int = 100) -> list[HistoryEvent]:
+        """The newest events across every entity, newest first (the audit page)."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id, entity_id, event_type, actor, timestamp, note, data FROM events "
+                "ORDER BY seq DESC LIMIT ?", (int(limit),)).fetchall()
+        return [HistoryEvent(r[0], r[1], EventType(r[2]), r[3], datetime.fromisoformat(r[4]), r[5], json.loads(r[6]))
+                for r in rows]
+
     # ---------- incident records ----------
 
     def save_record(self, record: dict[str, Any]) -> None:
